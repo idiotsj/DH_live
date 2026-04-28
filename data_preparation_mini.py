@@ -7,7 +7,16 @@ import os
 import math
 import pickle
 import mediapipe as mp
+from mediapipe.tasks.python import BaseOptions
+from mediapipe.tasks.python.vision import (
+    FaceDetector, FaceDetectorOptions,
+    FaceLandmarker, FaceLandmarkerOptions, RunningMode
+)
 import shutil
+
+_MODEL_DIR = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mediapipe_models")
+_FACE_DETECTOR_MODEL = os.path.join(_MODEL_DIR, "face_detector_short_range.tflite")
+_FACE_LANDMARKER_MODEL = os.path.join(_MODEL_DIR, "face_landmarker_v2.task")
 
 # 自定义异常类
 class VideoProcessingError(Exception):
@@ -34,18 +43,38 @@ class EnvironmentError(VideoProcessingError):
     """环境配置错误"""
     pass
 
-mp_face_mesh = mp.solutions.face_mesh
-mp_face_detection = mp.solutions.face_detection
+def _create_face_detector(min_confidence=0.5):
+    options = FaceDetectorOptions(
+        base_options=BaseOptions(model_asset_path=_FACE_DETECTOR_MODEL),
+        min_detection_confidence=min_confidence)
+    return FaceDetector.create_from_options(options)
 
 
-def detect_face(frame: np.ndarray, min_detection_confidence: float = 0.5) -> list:
+def _create_face_landmarker():
+    options = FaceLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=_FACE_LANDMARKER_MODEL),
+        running_mode=RunningMode.IMAGE,
+        num_faces=1,
+        min_face_detection_confidence=0.5)
+    return FaceLandmarker.create_from_options(options)
+
+
+_FACE_DETECTOR = _create_face_detector()
+_FACE_LANDMARKER = _create_face_landmarker()
+
+
+def _mp_image_from_bgr(frame):
+    return mp.Image(image_format=mp.ImageFormat.SRGB,
+                    data=cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+
+
+def detect_face(frame: np.ndarray, min_face_detection_confidence: float = 0.5) -> list:
     """人脸检测并验证有效性"""
-    with mp_face_detection.FaceDetection(
-            model_selection=1,
-            min_detection_confidence=min_detection_confidence
-    ) as face_detection:
-
-        results = face_detection.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
+    detector = (_create_face_detector(min_face_detection_confidence)
+                if min_face_detection_confidence != 0.5 else _FACE_DETECTOR)
+    need_close = (detector is not _FACE_DETECTOR)
+    try:
+        results = detector.detect(_mp_image_from_bgr(frame))
 
         # 人脸数量检查
         if not results.detections:
@@ -54,36 +83,38 @@ def detect_face(frame: np.ndarray, min_detection_confidence: float = 0.5) -> lis
             raise FaceDetectionError("检测到多个人脸")
 
         detection = results.detections[0]
-        rect = detection.location_data.relative_bounding_box
+        h, w = frame.shape[:2]
+        bbox = detection.bounding_box
+        # 新版 API bounding_box 返回像素值，需转换为归一化值
         out_rect = [
-            rect.xmin,
-            rect.xmin + rect.width,
-            rect.ymin,
-            rect.ymin + rect.height
+            bbox.origin_x / w,
+            (bbox.origin_x + bbox.width) / w,
+            bbox.origin_y / h,
+            (bbox.origin_y + bbox.height) / h
         ]
 
-        # 关键点验证
-        nose = mp_face_detection.get_key_point(
-            detection, mp_face_detection.FaceKeyPoint.NOSE_TIP)
-        left_eye = mp_face_detection.get_key_point(
-            detection, mp_face_detection.FaceKeyPoint.LEFT_EYE)
-        right_eye = mp_face_detection.get_key_point(
-            detection, mp_face_detection.FaceKeyPoint.RIGHT_EYE)
+        # 关键点验证: 0=right_eye, 1=left_eye, 2=nose_tip
+        keypoints = detection.keypoints
+        nose = keypoints[2]
+        left_eye = keypoints[1]
+        right_eye = keypoints[0]
 
         if nose.x > left_eye.x or nose.x < right_eye.x:
             raise FaceDetectionError("人脸角度不符合要求，请提供正脸图片")
 
         # 边界检查
-        h, w = frame.shape[:2]
         if (out_rect[0] < 0 or out_rect[2] < 0
                 or out_rect[1] > 1 or out_rect[3] > 1):
             raise FaceDetectionError("人脸区域超出画面边界")
 
         # 尺寸检查
-        if rect.width * w < 80 or rect.height * h < 80:
+        if bbox.width < 80 or bbox.height < 80:
             raise FaceDetectionError("人脸尺寸不能低于80*80像素")
 
         return out_rect
+    finally:
+        if need_close:
+            detector.close()
 
 
 def calc_face_interact(face0, face1):
@@ -98,27 +129,20 @@ def calc_face_interact(face0, face1):
 
 def detect_face_mesh(frame: np.ndarray) -> np.ndarray:
     """面部网格检测"""
-    with mp_face_mesh.FaceMesh(
-            static_image_mode=True,
-            max_num_faces=1,
-            refine_landmarks=True,
-            min_detection_confidence=0.5
-    ) as face_mesh:
+    results = _FACE_LANDMARKER.detect(_mp_image_from_bgr(frame))
+    pts_3d = np.zeros((478, 3))
 
-        results = face_mesh.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-        pts_3d = np.zeros((478, 3))
+    if not results.face_landmarks:
+        raise FaceMeshDetectionError("未检测到面部网格")
 
-        if not results.multi_face_landmarks:
-            raise FaceMeshDetectionError("未检测到面部网格")
-
-        image_height, image_width = frame.shape[:2]
-        for idx, landmark in enumerate(results.multi_face_landmarks[0].landmark):
-            pts_3d[idx] = [
-                min(math.floor(landmark.x * image_width), image_width - 1),
-                min(math.floor(landmark.y * image_height), image_height - 1),
-                min(math.floor(landmark.z * image_width), image_width - 1)
-            ]
-        return pts_3d
+    image_height, image_width = frame.shape[:2]
+    for idx, landmark in enumerate(results.face_landmarks[0]):
+        pts_3d[idx] = [
+            min(math.floor(landmark.x * image_width), image_width - 1),
+            min(math.floor(landmark.y * image_height), image_height - 1),
+            min(math.floor(landmark.z * image_width), image_width - 1)
+        ]
+    return pts_3d
 
 
 def extract_from_video(

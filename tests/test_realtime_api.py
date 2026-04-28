@@ -1,0 +1,211 @@
+import json
+import os
+import sys
+import tempfile
+import unittest
+from contextlib import contextmanager
+from pathlib import Path
+from typing import Iterable
+from unittest.mock import patch
+
+from fastapi.testclient import TestClient
+
+
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
+WEB_DEMO_ROOT = PROJECT_ROOT / "web_demo"
+if str(WEB_DEMO_ROOT) not in sys.path:
+    sys.path.insert(0, str(WEB_DEMO_ROOT))
+
+import server_realtime
+from voiceapi import knowledge_base as knowledge_base_module
+from voiceapi import llm as llm_module
+from voiceapi.runtime_state import shutdown_runtime_state
+
+
+def parse_stream_lines(raw_text: str) -> list[dict]:
+    return [
+        json.loads(line)
+        for line in raw_text.splitlines()
+        if line.strip()
+    ]
+
+
+def collect_assistant_text(events: Iterable[dict]) -> str:
+    return "".join(event.get("text", "") for event in events)
+
+
+class RealtimeApiTests(unittest.TestCase):
+    @staticmethod
+    def reset_runtime_singletons():
+        previous_kb = knowledge_base_module._kb_instance
+        knowledge_base_module._kb_instance = None
+        llm_module._registry = None
+        llm_module._registry_signature = None
+        shutdown_runtime_state()
+        return previous_kb
+
+    @contextmanager
+    def make_client(self, *, temp_dir=None):
+        owns_temp_dir = temp_dir is None
+        temp_dir_cm = tempfile.TemporaryDirectory() if owns_temp_dir else None
+        base_dir = temp_dir_cm.name if temp_dir_cm is not None else temp_dir
+        try:
+            db_path = str(Path(base_dir) / "demo.sqlite3")
+            log_dir = str(Path(base_dir) / "runtime_logs")
+            env = {
+                "DEMO_LLM_MODE": "mock",
+                "ASR_BACKEND": "disabled",
+                "TTS_BACKEND": "disabled",
+                "KB_PERSIST_DIR": str(base_dir),
+                "DB_PATH": db_path,
+                "RUNTIME_LOG_DIR": log_dir,
+            }
+            previous_kb = self.reset_runtime_singletons()
+            with patch.dict(os.environ, env, clear=False):
+                with TestClient(server_realtime.app) as client:
+                    yield client
+            knowledge_base_module._kb_instance = previous_kb
+            shutdown_runtime_state()
+        finally:
+            if temp_dir_cm is not None:
+                temp_dir_cm.cleanup()
+
+    def test_runtime_and_health_endpoints_expose_realtime_fields(self):
+        with self.make_client() as client:
+            runtime = client.get("/runtime/status")
+            self.assertEqual(runtime.status_code, 200)
+            runtime_payload = runtime.json()
+            self.assertIn("llm_source", runtime_payload)
+            self.assertIn("streaming_strategy", runtime_payload)
+            self.assertEqual(runtime_payload["streaming_strategy"], "pipeline")
+            self.assertEqual(runtime_payload["session_persistence"], "sqlite")
+            self.assertTrue(runtime_payload["persistence_ready"])
+            self.assertTrue(runtime_payload["db_path"].endswith("demo.sqlite3"))
+            self.assertIn("log_path", runtime_payload)
+
+            health = client.get("/healthz")
+            self.assertEqual(health.status_code, 200)
+            health_payload = health.json()
+            self.assertIn(health_payload["status"], {"ok", "degraded"})
+            self.assertIn("blocking_issues", health_payload)
+
+    def test_session_memory_and_reset_roundtrip(self):
+        with self.make_client() as client:
+            session_response = client.post("/session/new", json={"persona": "math"})
+            self.assertEqual(session_response.status_code, 200)
+            session_id = session_response.json()["session_id"]
+
+            first_response = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "text",
+                    "prompt": "请解释勾股定理。",
+                    "session_id": session_id,
+                    "persona": "math",
+                },
+            )
+            self.assertEqual(first_response.status_code, 200)
+            first_events = parse_stream_lines(first_response.text)
+            self.assertTrue(first_events)
+            self.assertTrue(first_events[-1]["endpoint"])
+
+            memory_response = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "text",
+                    "prompt": "我刚才问了什么？",
+                    "session_id": session_id,
+                    "persona": "math",
+                },
+            )
+            self.assertEqual(memory_response.status_code, 200)
+            memory_text = collect_assistant_text(parse_stream_lines(memory_response.text))
+            self.assertIn("勾股定理", memory_text)
+
+            reset_response = client.post(f"/session/{session_id}/reset")
+            self.assertEqual(reset_response.status_code, 200)
+
+            forgotten_response = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "text",
+                    "prompt": "我刚才问了什么？",
+                    "session_id": session_id,
+                    "persona": "math",
+                },
+            )
+            self.assertEqual(forgotten_response.status_code, 200)
+            forgotten_text = collect_assistant_text(parse_stream_lines(forgotten_response.text))
+            self.assertIn("还没有上一题", forgotten_text)
+
+    def test_session_list_detail_delete_and_restore_across_restart(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            created_session_id = None
+            with self.make_client(temp_dir=temp_dir) as client:
+                session_response = client.post("/session/new", json={"persona": "english"})
+                self.assertEqual(session_response.status_code, 200)
+                created_payload = session_response.json()
+                created_session_id = created_payload["session_id"]
+
+                first_response = client.post(
+                    "/eb_stream",
+                    json={
+                        "input_mode": "text",
+                        "prompt": "请讲一下 photosynthesis 是什么。",
+                        "session_id": created_session_id,
+                        "persona": "english",
+                    },
+                )
+                self.assertEqual(first_response.status_code, 200)
+
+            with self.make_client(temp_dir=temp_dir) as client:
+                list_response = client.get("/session/list")
+                self.assertEqual(list_response.status_code, 200)
+                sessions = list_response.json()
+                self.assertTrue(any(item["session_id"] == created_session_id for item in sessions))
+
+                detail_response = client.get(f"/session/{created_session_id}")
+                self.assertEqual(detail_response.status_code, 200)
+                detail = detail_response.json()
+                self.assertEqual(detail["persona"], "english")
+                self.assertEqual(detail["message_count"], 2)
+                self.assertIn("photosynthesis", detail["title"])
+
+                delete_response = client.delete(f"/session/{created_session_id}")
+                self.assertEqual(delete_response.status_code, 200)
+
+                missing_response = client.get(f"/session/{created_session_id}")
+                self.assertEqual(missing_response.status_code, 404)
+
+    def test_knowledge_base_upload_search_and_delete_roundtrip(self):
+        with self.make_client() as client:
+            upload_response = client.post(
+                "/kb/upload",
+                files={"file": ("math.txt", "勾股定理适用于直角三角形。".encode("utf-8"), "text/plain")},
+                data={"tag": "几何", "subject": "math"},
+            )
+            self.assertEqual(upload_response.status_code, 200)
+            record = upload_response.json()
+            self.assertEqual(record["file_name"], "math.txt")
+
+            list_response = client.get("/kb/list")
+            self.assertEqual(list_response.status_code, 200)
+            listed = list_response.json()
+            self.assertEqual(len(listed), 1)
+
+            search_response = client.get("/kb/search", params={"query": "勾股定理", "top_k": 3})
+            self.assertEqual(search_response.status_code, 200)
+            results = search_response.json()
+            self.assertTrue(results)
+            self.assertEqual(results[0]["doc_id"], record["doc_id"])
+
+            delete_response = client.delete(f"/kb/{record['doc_id']}")
+            self.assertEqual(delete_response.status_code, 200)
+
+            final_list = client.get("/kb/list")
+            self.assertEqual(final_list.status_code, 200)
+            self.assertEqual(final_list.json(), [])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,12 +1,23 @@
 <!doctype html>
-<html lang="en-us">
+<html lang="zh-CN">
     <head>
         <meta charset="utf-8">
         <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
         <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0"/>
         <link rel="icon" href="common/favicon.ico" type="image/x-icon">
-        <title>MiniLive</title>
+        <title>AI 数字人助教</title>
         <style>
+            :root {
+                --panel-bg: rgba(255, 248, 240, 0.88);
+                --panel-border: rgba(105, 76, 43, 0.18);
+                --panel-shadow: 0 18px 36px rgba(66, 45, 20, 0.18);
+                --text-main: #352516;
+                --text-muted: #775f48;
+                --accent: #c56632;
+                --accent-soft: #f8e5d7;
+                --surface: #fffdfa;
+            }
+
             body {
                 display: flex;
                 flex-direction: column;
@@ -14,13 +25,17 @@
                 justify-content: center;
                 height: 100vh;
                 margin: 0;
-                background-color: #f0f0f0;
-                overflow: hidden; /* 防止滚动条出现 */
+                overflow: hidden;
+                background:
+                    radial-gradient(circle at top left, rgba(255, 226, 196, 0.9), transparent 30%),
+                    radial-gradient(circle at top right, rgba(236, 245, 255, 0.9), transparent 28%),
+                    linear-gradient(180deg, #fff8f0 0%, #f5f0ea 56%, #ece6df 100%);
+                color: var(--text-main);
             }
 
             video, canvas {
-                border: 2px solid #ccc;
-                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
+                border: 2px solid rgba(255, 255, 255, 0.5);
+                box-shadow: 0 18px 30px rgba(24, 16, 10, 0.18);
             }
 
             #canvas_video {
@@ -42,8 +57,8 @@
 
             #screen {
                 position: absolute;
-                bottom: -1000;
-                right: -1000;
+                bottom: -1000px;
+                right: -1000px;
                 width: 1px;
                 height: 1px;
             }
@@ -51,108 +66,944 @@
             #screen2 {
                 width: 100%;
                 height: 100%;
-                position: absolute; /* Position the iframe absolutely */
+                position: absolute;
                 top: 0;
                 left: 0;
                 border: none;
-                z-index: 5; /* Ensure iframe is above other elements */
+                z-index: 5;
             }
 
-            /* 居中显示"请点击开始" */
             #startMessage {
                 position: absolute;
-                top: 60%;
+                top: 58%;
                 left: 50%;
                 transform: translate(-50%, -50%);
                 font-size: 24px;
                 font-weight: bold;
-                color: #333;
+                color: #5a4330;
                 z-index: -2;
             }
-            #dropdownContainer, #voiceDropdownContainer {
+
+            #controlPanel {
                 position: absolute;
-                top: 20px;
-                left: 20px;
+                top: 18px;
+                left: 18px;
                 z-index: 10;
+                width: min(360px, calc(100vw - 36px));
+                max-height: calc(100vh - 36px);
+                padding: 16px;
+                box-sizing: border-box;
+                border-radius: 22px;
+                border: 1px solid var(--panel-border);
+                background: var(--panel-bg);
+                box-shadow: var(--panel-shadow);
+                backdrop-filter: blur(14px);
+                overflow-y: auto;
+                overscroll-behavior: contain;
             }
 
-            #voiceDropdownContainer {
-                top: 70px;
+            #controlPanel::-webkit-scrollbar {
+                width: 10px;
             }
 
-            #characterDropdown, #voiceDropdown {
+            #controlPanel::-webkit-scrollbar-thumb {
+                border-radius: 999px;
+                background: rgba(111, 80, 50, 0.22);
+                border: 2px solid rgba(255, 248, 240, 0.3);
+            }
+
+            .panel-title {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 12px;
+            }
+
+            .panel-title h1 {
+                margin: 0;
+                font-size: 18px;
+                line-height: 1.2;
+            }
+
+            .panel-title p {
+                margin: 4px 0 0;
+                font-size: 12px;
+                color: var(--text-muted);
+            }
+
+            .status-pill {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 8px 12px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.85);
+                border: 1px solid rgba(197, 102, 50, 0.16);
+                font-size: 12px;
+                font-weight: 700;
+                color: var(--text-main);
+                white-space: nowrap;
+            }
+
+            .status-pill::before {
+                content: "";
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #9b9b9b;
+                box-shadow: 0 0 0 6px rgba(155, 155, 155, 0.12);
+            }
+
+            .status-pill.status-listening::before {
+                background: #2b90d9;
+                box-shadow: 0 0 0 6px rgba(43, 144, 217, 0.14);
+            }
+
+            .status-pill.status-thinking::before {
+                background: #f2a900;
+                box-shadow: 0 0 0 6px rgba(242, 169, 0, 0.16);
+            }
+
+            .status-pill.status-speaking::before {
+                background: #48a868;
+                box-shadow: 0 0 0 6px rgba(72, 168, 104, 0.16);
+            }
+
+            .control-grid {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+            }
+
+            .control-field {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .control-field.full {
+                grid-column: 1 / -1;
+            }
+
+            .control-field label {
+                font-size: 12px;
+                color: var(--text-muted);
+                font-weight: 700;
+            }
+
+            .control-field select,
+            .control-field input,
+            .control-field button {
                 appearance: none;
                 -webkit-appearance: none;
-                -moz-appearance: none;
-                padding: 10px 40px 10px 20px;
-                font-size: 16px;
-                font-weight: bold;
-                color: #333;
-                background-color: #fff;
-                border: 2px solid #ccc;
-                border-radius: 8px;
-                box-shadow: 0 4px 8px rgba(0, 0, 0, 0.1);
-                cursor: pointer;
+                border: 1px solid rgba(111, 80, 50, 0.14);
+                border-radius: 14px;
+                padding: 11px 14px;
+                font-size: 14px;
+                color: var(--text-main);
+                background: var(--surface);
+                box-shadow: 0 8px 16px rgba(92, 67, 39, 0.08);
                 outline: none;
-                transition: all 0.3s ease;
             }
 
-            #characterDropdown:hover, #voiceDropdown:hover {
-                border-color: #888;
-                box-shadow: 0 6px 12px rgba(0, 0, 0, 0.15);
+            .control-field select:focus,
+            .control-field input:focus,
+            .control-field button:focus {
+                border-color: rgba(197, 102, 50, 0.6);
+                box-shadow: 0 0 0 3px rgba(197, 102, 50, 0.12);
             }
 
-            #characterDropdown:focus, #voiceDropdown:focus {
-                border-color: #555;
-                box-shadow: 0 6px 12px rgba(0, 0, 0, 0.2);
+            .control-field input[type="file"] {
+                padding: 9px 12px;
+                cursor: pointer;
             }
 
-            #dropdownContainer::after, #voiceDropdownContainer::after {
-                content: '▼';
-                position: absolute;
-                top: 50%;
-                right: 15px;
-                transform: translateY(-50%);
-                pointer-events: none;
-                color: #666;
+            .control-field input::file-selector-button {
+                margin-right: 10px;
+                border: none;
+                border-radius: 10px;
+                padding: 7px 10px;
+                background: var(--accent-soft);
+                color: var(--text-main);
+                font-weight: 700;
+                cursor: pointer;
+            }
+
+            .button-row {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-top: 12px;
+            }
+
+            .button-row button {
+                border: none;
+                border-radius: 14px;
+                padding: 11px 14px;
+                font-size: 14px;
+                font-weight: 700;
+                color: #fff;
+                background: linear-gradient(135deg, #c56632 0%, #d98c4c 100%);
+                box-shadow: 0 12px 24px rgba(197, 102, 50, 0.24);
+                cursor: pointer;
+            }
+
+            .button-row button.secondary {
+                color: var(--text-main);
+                background: rgba(255, 255, 255, 0.88);
+                box-shadow: 0 10px 20px rgba(92, 67, 39, 0.08);
+            }
+
+            .toggle-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-top: 14px;
+                padding: 12px 14px;
+                border-radius: 16px;
+                background: rgba(255, 255, 255, 0.74);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+            }
+
+            .toggle-copy strong {
+                display: block;
+                font-size: 14px;
+            }
+
+            .toggle-copy span {
+                display: block;
+                margin-top: 4px;
                 font-size: 12px;
+                color: var(--text-muted);
             }
+
+            .switch {
+                position: relative;
+                display: inline-block;
+                width: 52px;
+                height: 30px;
+            }
+
+            .switch input {
+                opacity: 0;
+                width: 0;
+                height: 0;
+            }
+
+            .slider {
+                position: absolute;
+                cursor: pointer;
+                inset: 0;
+                background-color: rgba(119, 95, 72, 0.26);
+                transition: 0.3s ease;
+                border-radius: 999px;
+            }
+
+            .slider::before {
+                content: "";
+                position: absolute;
+                width: 22px;
+                height: 22px;
+                left: 4px;
+                top: 4px;
+                background: #fff;
+                border-radius: 50%;
+                transition: 0.3s ease;
+                box-shadow: 0 8px 16px rgba(53, 37, 22, 0.12);
+            }
+
+            .switch input:checked + .slider {
+                background: rgba(197, 102, 50, 0.52);
+            }
+
+            .switch input:checked + .slider::before {
+                transform: translateX(22px);
+            }
+
+            .knowledge-panel {
+                margin-top: 14px;
+                padding: 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.78);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+            }
+
+            .session-panel {
+                margin-top: 14px;
+                padding: 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.78);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+            }
+
+            .session-panel-header {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 12px;
+            }
+
+            .session-panel-header strong {
+                display: block;
+                font-size: 14px;
+            }
+
+            .session-panel-header span {
+                display: block;
+                margin-top: 4px;
+                font-size: 12px;
+                line-height: 1.5;
+                color: var(--text-muted);
+            }
+
+            .session-list {
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                max-height: 220px;
+                overflow-y: auto;
+            }
+
+            .session-item {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 10px 12px;
+                border-radius: 14px;
+                background: rgba(255, 255, 255, 0.82);
+                border: 1px solid rgba(111, 80, 50, 0.1);
+            }
+
+            .session-item.active {
+                border-color: rgba(197, 102, 50, 0.28);
+                background: rgba(248, 229, 215, 0.4);
+            }
+
+            .session-item-main strong {
+                display: block;
+                font-size: 13px;
+                line-height: 1.4;
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .session-item-main span {
+                display: block;
+                margin-top: 4px;
+                font-size: 11px;
+                line-height: 1.5;
+                color: var(--text-muted);
+                overflow: hidden;
+                text-overflow: ellipsis;
+                white-space: nowrap;
+            }
+
+            .session-actions {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+            }
+
+            .session-actions button {
+                border: none;
+                border-radius: 10px;
+                padding: 7px 10px;
+                background: rgba(255, 255, 255, 0.94);
+                color: var(--text-main);
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+                box-shadow: 0 8px 14px rgba(92, 67, 39, 0.08);
+            }
+
+            .knowledge-header {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 12px;
+            }
+
+            .knowledge-header strong {
+                display: block;
+                font-size: 14px;
+            }
+
+            .knowledge-header span {
+                display: block;
+                margin-top: 4px;
+                font-size: 12px;
+                line-height: 1.5;
+                color: var(--text-muted);
+            }
+
+            .knowledge-toggle-row {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 14px;
+                width: 100%;
+                margin-top: 10px;
+                padding: 12px 14px;
+                box-sizing: border-box;
+                border-radius: 16px;
+                background: linear-gradient(135deg, rgba(248, 229, 215, 0.4) 0%, rgba(255, 255, 255, 0.88) 100%);
+                border: 1px solid rgba(197, 102, 50, 0.14);
+                cursor: pointer;
+            }
+
+            .knowledge-toggle-copy {
+                flex: 1;
+                min-width: 0;
+            }
+
+            .knowledge-toggle-copy strong {
+                display: block;
+                font-size: 13px;
+                line-height: 1.4;
+            }
+
+            .knowledge-toggle-copy span {
+                display: block;
+                margin-top: 4px;
+                font-size: 12px;
+                line-height: 1.5;
+                color: var(--text-muted);
+            }
+
+            .knowledge-toggle-actions {
+                display: flex;
+                align-items: center;
+                gap: 10px;
+                flex-shrink: 0;
+            }
+
+            .toggle-badge {
+                display: inline-flex;
+                align-items: center;
+                justify-content: center;
+                min-width: 56px;
+                padding: 6px 10px;
+                border-radius: 999px;
+                background: rgba(111, 80, 50, 0.1);
+                color: var(--text-muted);
+                font-size: 12px;
+                font-weight: 700;
+                line-height: 1;
+                transition: background 0.2s ease, color 0.2s ease;
+            }
+
+            .toggle-badge.enabled {
+                background: rgba(197, 102, 50, 0.16);
+                color: var(--accent);
+            }
+
+            .button-row.compact {
+                margin-top: 10px;
+            }
+
+            .knowledge-docs {
+                margin-top: 12px;
+                display: flex;
+                flex-direction: column;
+                gap: 8px;
+                max-height: 180px;
+                overflow-y: auto;
+            }
+
+            .knowledge-doc {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 10px;
+                padding: 10px 12px;
+                border-radius: 14px;
+                background: rgba(248, 229, 215, 0.36);
+                border: 1px solid rgba(197, 102, 50, 0.14);
+            }
+
+            .knowledge-doc-main strong {
+                display: block;
+                font-size: 13px;
+                line-height: 1.4;
+            }
+
+            .knowledge-doc-main span {
+                display: block;
+                margin-top: 4px;
+                font-size: 11px;
+                line-height: 1.5;
+                color: var(--text-muted);
+            }
+
+            .knowledge-doc button {
+                border: none;
+                border-radius: 10px;
+                padding: 7px 10px;
+                background: rgba(255, 255, 255, 0.94);
+                color: var(--text-main);
+                font-size: 12px;
+                font-weight: 700;
+                cursor: pointer;
+                box-shadow: 0 8px 14px rgba(92, 67, 39, 0.08);
+            }
+
+            .knowledge-empty {
+                padding: 12px;
+                border-radius: 14px;
+                background: rgba(255, 255, 255, 0.72);
+                border: 1px dashed rgba(111, 80, 50, 0.18);
+                font-size: 12px;
+                line-height: 1.5;
+                color: var(--text-muted);
+            }
+
+            .runtime-panel {
+                margin-top: 14px;
+                padding: 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.78);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+            }
+
+            .runtime-summary {
+                margin: 0 0 12px;
+                font-size: 12px;
+                line-height: 1.6;
+                color: var(--text-muted);
+            }
+
+            .runtime-header {
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                margin-bottom: 10px;
+            }
+
+            .runtime-header strong {
+                font-size: 14px;
+            }
+
+            .runtime-mode-badge {
+                display: inline-flex;
+                align-items: center;
+                padding: 7px 11px;
+                border-radius: 999px;
+                background: rgba(197, 102, 50, 0.12);
+                color: var(--text-main);
+                font-size: 12px;
+                font-weight: 700;
+                white-space: nowrap;
+            }
+
+            .runtime-meta {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                margin-bottom: 12px;
+            }
+
+            .runtime-meta span {
+                font-size: 12px;
+                color: var(--text-muted);
+                font-weight: 700;
+            }
+
+            .runtime-path {
+                display: block;
+                padding: 10px 12px;
+                border-radius: 12px;
+                background: rgba(248, 229, 215, 0.36);
+                border: 1px solid rgba(197, 102, 50, 0.14);
+                font-size: 12px;
+                line-height: 1.5;
+                color: var(--text-main);
+                word-break: break-all;
+            }
+
+            .runtime-facts {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-bottom: 12px;
+            }
+
+            .runtime-fact {
+                padding: 10px 12px;
+                border-radius: 12px;
+                background: rgba(255, 255, 255, 0.82);
+                border: 1px solid rgba(111, 80, 50, 0.1);
+            }
+
+            .runtime-fact span {
+                display: block;
+                font-size: 11px;
+                color: var(--text-muted);
+                font-weight: 700;
+            }
+
+            .runtime-fact strong {
+                display: block;
+                margin-top: 6px;
+                font-size: 13px;
+                line-height: 1.4;
+                color: var(--text-main);
+            }
+
+            .runtime-block + .runtime-block {
+                margin-top: 12px;
+            }
+
+            .runtime-block strong {
+                display: block;
+                margin-bottom: 8px;
+                font-size: 13px;
+            }
+
+            .runtime-list {
+                margin: 0;
+                padding-left: 18px;
+                color: var(--text-muted);
+                font-size: 12px;
+                line-height: 1.6;
+            }
+
+            .runtime-list li + li {
+                margin-top: 4px;
+            }
+
+            .runtime-list.empty {
+                padding-left: 0;
+                list-style: none;
+            }
+
+            .runtime-details {
+                margin-top: 12px;
+                border-top: 1px solid rgba(111, 80, 50, 0.1);
+                padding-top: 10px;
+            }
+
+            .runtime-details summary {
+                cursor: pointer;
+                list-style: none;
+                font-size: 12px;
+                font-weight: 700;
+                color: var(--accent);
+            }
+
+            .runtime-details summary::-webkit-details-marker {
+                display: none;
+            }
+
+            .runtime-details summary::after {
+                content: "展开";
+                margin-left: 8px;
+                color: var(--text-muted);
+                font-weight: 600;
+            }
+
+            .runtime-details[open] summary::after {
+                content: "收起";
+            }
+
+            .runtime-diagnostics {
+                margin-top: 12px;
+            }
+
+            #demoHint {
+                margin-top: 12px;
+                font-size: 12px;
+                color: var(--text-muted);
+                line-height: 1.5;
+            }
+
+            #loadingSpinner {
+                position: absolute;
+                right: 24px;
+                bottom: 24px;
+                z-index: 12;
+                margin: 0;
+                padding: 12px 16px;
+                border-radius: 16px;
+                background: rgba(255, 252, 248, 0.92);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                box-shadow: 0 16px 28px rgba(24, 16, 10, 0.16);
+                color: var(--text-main);
+                font-size: 13px;
+            }
+
             #canvasEl {
                 position: absolute;
-                left: -9999px;  /* 移出可视区域 */
+                left: -9999px;
                 top: -9999px;
-                /* 保持canvas正常尺寸 */
                 width: 300px;
                 height: 150px;
+            }
+
+            @media (max-width: 768px) {
+                #controlPanel {
+                    width: calc(100vw - 24px);
+                    max-height: calc(100vh - 24px);
+                    top: 12px;
+                    left: 12px;
+                    padding: 14px;
+                }
+
+                .control-grid,
+                .button-row,
+                .runtime-facts {
+                    grid-template-columns: 1fr;
+                }
+
+                .knowledge-toggle-row {
+                    align-items: flex-start;
+                    flex-direction: column;
+                }
+
+                .knowledge-toggle-actions {
+                    width: 100%;
+                    justify-content: space-between;
+                }
+
+                .panel-title {
+                    align-items: flex-start;
+                    flex-direction: column;
+                }
+
+                .status-pill {
+                    align-self: flex-start;
+                }
             }
         </style>
     </head>
     <body>
-        <div id="dropdownContainer">
-            <select id="characterDropdown">
-                <option value="assets">男性一</option>
-                <option value="assets2">女性一</option>
-            </select>
-        </div>
-        <div id="voiceDropdownContainer">
-            <select id="voiceDropdown">
-                <option value=0>温柔女</option>
-                <option value=1>温柔男</option>
-                <option value=2>甜美女</option>
-                <option value=3>青年女</option>
-                <option value=4>磁性男</option>
-            </select>
-        </div>
+        <aside id="controlPanel">
+            <div class="panel-title">
+                <div>
+                    <h1>AI 数字人助教</h1>
+                    <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现</p>
+                </div>
+                <div id="assistantStatusPill" class="status-pill status-idle">待命</div>
+            </div>
+
+            <div class="control-grid">
+                <div class="control-field">
+                    <label for="characterDropdown">数字人形象</label>
+                    <select id="characterDropdown">
+                        <option value="assets">男性一</option>
+                        <option value="assets2">女性一</option>
+                    </select>
+                </div>
+
+                <div class="control-field">
+                    <label for="voiceDropdown">播报音色</label>
+                    <select id="voiceDropdown">
+                        <option value="0">温柔女</option>
+                        <option value="1">温柔男</option>
+                        <option value="2">甜美女</option>
+                        <option value="3">青年女</option>
+                        <option value="4">磁性男</option>
+                    </select>
+                </div>
+
+                <div class="control-field full">
+                    <label for="personaDropdown">助教模式</label>
+                    <select id="personaDropdown">
+                        <option value="default">通用助教</option>
+                        <option value="math">数学老师</option>
+                        <option value="english">英语老师</option>
+                        <option value="coding">编程导师</option>
+                    </select>
+                </div>
+            </div>
+
+            <div class="toggle-row">
+                <div class="toggle-copy">
+                    <strong>课堂模式</strong>
+                    <span>更强调分步讲解、板书感和老师带着推演的节奏</span>
+                </div>
+                <label class="switch">
+                    <input type="checkbox" id="teachingModeToggle">
+                    <span class="slider"></span>
+                </label>
+            </div>
+
+            <section class="knowledge-panel">
+                <div class="knowledge-header">
+                    <div>
+                        <strong>教材增强</strong>
+                        <span id="knowledgeStatusText">正在同步资料库状态，稍后会显示当前可用资料与讲解能力。</span>
+                    </div>
+                </div>
+
+                <label class="knowledge-toggle-row" for="useKnowledgeToggle">
+                    <div class="knowledge-toggle-copy">
+                        <strong>基于教材优先回答</strong>
+                        <span id="knowledgeToggleHint">关闭时按普通助教模式回答，开启后优先引用你刚上传的资料。</span>
+                    </div>
+                    <div class="knowledge-toggle-actions">
+                        <span id="knowledgeToggleBadge" class="toggle-badge">未开启</span>
+                        <span class="switch">
+                            <input type="checkbox" id="useKnowledgeToggle">
+                            <span class="slider"></span>
+                        </span>
+                    </div>
+                </label>
+
+                <div class="control-grid">
+                    <div class="control-field">
+                        <label for="knowledgeTagInput">资料标签</label>
+                        <input id="knowledgeTagInput" type="text" placeholder="例如：数学、七年级上册">
+                    </div>
+                    <div class="control-field">
+                        <label for="knowledgeSubjectInput">学科过滤</label>
+                        <select id="knowledgeSubjectInput">
+                            <option value="">不限制</option>
+                            <option value="math">数学</option>
+                            <option value="english">英语</option>
+                            <option value="coding">编程</option>
+                            <option value="general">通用</option>
+                        </select>
+                    </div>
+                    <div class="control-field full">
+                        <label for="knowledgeFileInput">上传教材</label>
+                        <input id="knowledgeFileInput" type="file" accept=".txt,.md,.pdf">
+                    </div>
+                </div>
+
+                <div class="button-row compact">
+                    <button id="uploadKnowledgeButton">上传教材</button>
+                    <button id="refreshKnowledgeButton" class="secondary">刷新资料</button>
+                </div>
+
+                <div id="knowledgeDocs" class="knowledge-docs">
+                    <div class="knowledge-empty">当前还没有资料文件。接入讲义后，回答会优先结合资料内容进行讲解。</div>
+                </div>
+            </section>
+
+            <section class="runtime-panel">
+                <div class="runtime-header">
+                    <strong>系统概览</strong>
+                    <span id="runtimeModeText" class="runtime-mode-badge">检测中</span>
+                </div>
+                <p id="runtimeSummaryText" class="runtime-summary">正在同步当前可用能力与服务状态。</p>
+
+                <div class="runtime-facts">
+                    <div class="runtime-fact">
+                        <span>模型通道</span>
+                        <strong id="llmSourceText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>返回方式</span>
+                        <strong id="streamingStrategyText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>语音输入</span>
+                        <strong id="asrModeText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>语音播报</span>
+                        <strong id="ttsModeText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>会话保存</span>
+                        <strong id="sessionPersistenceText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>历史会话</span>
+                        <strong id="sessionCountText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>首段响应</span>
+                        <strong id="avgFirstChunkText">检测中</strong>
+                    </div>
+                    <div class="runtime-fact">
+                        <span>整轮耗时</span>
+                        <strong id="avgTurnLatencyText">检测中</strong>
+                    </div>
+                </div>
+
+                <details class="runtime-details">
+                    <summary>查看详细信息</summary>
+                    <div class="runtime-diagnostics">
+                        <div class="runtime-meta">
+                            <span>模型资源目录</span>
+                            <code id="modelsRootText" class="runtime-path">正在读取运行时状态...</code>
+                            <span>会话存储路径</span>
+                            <code id="dbPathText" class="runtime-path">正在读取会话存储路径...</code>
+                            <span>运行日志路径</span>
+                            <code id="logPathText" class="runtime-path">正在读取日志路径...</code>
+                        </div>
+
+                        <div class="runtime-block">
+                            <strong>当前限制</strong>
+                            <ul id="blockingIssuesList" class="runtime-list empty">
+                                <li>正在检测语音链路与服务状态...</li>
+                            </ul>
+                        </div>
+
+                        <div class="runtime-block">
+                            <strong>建议操作</strong>
+                            <ul id="recommendedActionsList" class="runtime-list empty">
+                                <li>检测完成后，这里会给出下一步建议。</li>
+                            </ul>
+                        </div>
+
+                        <div class="runtime-block">
+                            <strong>运行提示</strong>
+                            <ul id="runtimeWarningsList" class="runtime-list empty">
+                                <li>这里会显示当前可用能力、降级说明和补齐建议。</li>
+                            </ul>
+                        </div>
+
+                        <div class="runtime-block">
+                            <strong>最近记录</strong>
+                            <ul id="runtimeErrorsList" class="runtime-list empty">
+                                <li>最近还没有新的运行记录。</li>
+                            </ul>
+                        </div>
+                    </div>
+                </details>
+            </section>
+
+            <section class="session-panel">
+                <div class="session-panel-header">
+                    <div>
+                        <strong>最近会话</strong>
+                        <span>支持继续未完成的问题链路，也会保留近期问答记录。</span>
+                    </div>
+                </div>
+
+                <div id="sessionRecords" class="session-list">
+                    <div class="knowledge-empty">正在准备会话记录。完成后，这里会显示最近的提问历史。</div>
+                </div>
+            </section>
+
+            <div class="button-row">
+                <button id="newSessionButton">新建会话</button>
+                <button id="resetSessionButton" class="secondary">清空上下文</button>
+            </div>
+
+            <div id="demoHint">
+                建议体验：先讲一道题，再连续追问，最后切换学科或打开教材增强继续讲解。
+            </div>
+        </aside>
 
         <figure style="overflow:visible;" id="loadingSpinner">
-            <strong>MiniMates: loading...</strong>
+            <strong>数字人准备中，请稍候...</strong>
         </figure>
         <canvas id="canvasEl"></canvas>
         <canvas id="canvas_video"></canvas>
         <canvas id="canvas_gl" width="128" height="128"></canvas>
         <div id="screen"></div>
         <iframe id="screen2" src="dialog_RealTime.html" frameborder="0" style="display: none;"></iframe>
-        <div id="startMessage">加载中</div>
+        <div id="startMessage">正在准备数字人形象</div>
         <script src="js/pako.min.js"></script>
         <script src="js/mp4box.all.min.js"></script>
         <script src="js/DHLiveMini.js"></script>

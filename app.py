@@ -17,35 +17,40 @@ css = """
 }
 """
 
-video_dir_path = ""
+class AppState:
+    """应用状态管理"""
+    video_dir_path = ""
+
+
+state = AppState()
+
+
 # 假设你已经有了这两个函数
 def data_preparation(video1, resize_option):
-    global video_dir_path
     # 处理视频的逻辑
     video_dir_path = "video_data/{}".format(uuid.uuid4())
+    state.video_dir_path = video_dir_path
     data_preparation_mini(video1, video_dir_path, resize_option)
     data_preparation_web(video_dir_path)
 
     return "视频处理完成，保存至目录{}".format(video_dir_path)
 
 def demo_mini(audio):
-    global video_dir_path
     # 生成视频的逻辑
     audio_path = audio  # 解包元组
     wav_path = "video_data/tmp.wav"
-    ffmpeg_cmd = "ffmpeg -i {} -ac 1 -ar 16000 -y {}".format(audio_path, wav_path)
-    print(ffmpeg_cmd)
-    os.system(ffmpeg_cmd)
+    subprocess.run(
+        ["ffmpeg", "-i", audio_path, "-ac", "1", "-ar", "16000", "-y", wav_path],
+        check=True, capture_output=True)
     output_video_name = "video_data/tmp.mp4"
-    asset_path = os.path.join(video_dir_path, "assets")
+    asset_path = os.path.join(state.video_dir_path, "assets")
     from demo_mini import interface_mini
     interface_mini(asset_path, wav_path, output_video_name)
     return output_video_name  # 返回生成的视频文件路径
 
 # 启动网页的函数
 def launch_server():
-    global video_dir_path
-    asset_path = os.path.join(video_dir_path, "assets")
+    asset_path = os.path.join(state.video_dir_path, "assets")
     target_path = os.path.join("web_demo", "static", "assets")
 
     # 如果目标目录存在，先删除

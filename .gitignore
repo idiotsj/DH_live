@@ -24,3 +24,11 @@ web_demo/models/
 data_preparation.py
 inference_mini.py
 tmp.py
+kb_data/
+.env*.local
+*.sqlite3
+*.db
+runtime_logs/
+*.log
+output.mp4
+tmp_fake_models/

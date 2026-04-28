@@ -100,6 +100,41 @@ python web_demo/server.py
 ```
 可以打开 localhost:8888/static/MiniLive.html。
 
+### 实时对话 Beta
+如果要体验当前这版带运行检查、语音降级和 GLM-ready 配置的实时助教页面，推荐先跑检查脚本：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\check_realtime_runtime.ps1
+```
+
+然后启动实时服务：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
+```
+
+打开 localhost:8888/static/MiniLive_RealTime.html。
+
+如果你要直接整理成 Windows 单机试点包，推荐按这个顺序执行：
+```powershell
+powershell -ExecutionPolicy Bypass -File .\scripts\install_realtime_runtime.ps1
+powershell -ExecutionPolicy Bypass -File .\scripts\check_realtime_runtime.ps1 -EnvFile .\.env.example
+powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1 -EnvFile .\.env.example
+powershell -ExecutionPolicy Bypass -File .\scripts\package_realtime_bundle.ps1 -DestinationRoot .\dist
+```
+
+试点交付文档已经整理到 `docs/`：
+- `docs/realtime_trial_install.md`：安装与依赖准备
+- `docs/realtime_trial_runtime.md`：运行检查、模式解释与日志说明
+- `docs/realtime_trial_acceptance.md`：现场验收脚本
+
+`.env.example` 已包含单机试点默认项，例如 `DB_PATH`、`RUNTIME_LOG_DIR`、`MODELS_ROOT` 和 `ZHIPU_*` 配置位，可以直接复制一份作为本机配置模板。
+
+默认本地语音模型目录结构为：
+```bash
+models/
+├── sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/
+└── sherpa-onnx-vits-zh-ll/
+```
+
 如果想体验最佳的流式对话效果，请认真阅读 [web_demo/README.md](https://github.com/kleinlee/DH_live/blob/main/web_demo/README.md),内含完整的可商用工程。
 ## 授权
 网页部分的商业应用涉及形象授权（去除logo）：访问[授权说明] (www.matesx.com/authorized.html)

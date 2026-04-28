@@ -1,5 +1,6 @@
 import os
 import uuid
+import subprocess
 import gzip
 import json
 import cv2
@@ -9,10 +10,8 @@ import torch
 from talkingface.model_utils import LoadAudioModel, Audio2bs
 from talkingface.data.few_shot_dataset import get_image
 from mini_live.render import create_render_model
-from talkingface.models.DINet_mini import input_height,input_width
+from talkingface.models.DINet_mini import input_height, input_width, model_size
 from talkingface.model_utils import device
-
-from talkingface.models.DINet_mini import model_size
 
 def interface_mini(path, wav_path, output_video_path):
     # 加载音频模型
@@ -146,8 +145,10 @@ def interface_mini(path, wav_path, output_video_path):
     videoWriter.release()
 
     # 使用 ffmpeg 合并音频和视频
-    os.system(
-        "ffmpeg -i {} -i {} -c:v libx264 -pix_fmt yuv420p -y {}".format(save_path, wav_path, output_video_path))
+    subprocess.run(
+        ["ffmpeg", "-i", save_path, "-i", wav_path,
+         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-y", output_video_path],
+        check=True, capture_output=True)
     os.remove(save_path)
 
     cv2.destroyAllWindows()

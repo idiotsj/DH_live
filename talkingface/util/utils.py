@@ -63,34 +63,48 @@ import os
 import math
 import pickle
 import mediapipe as mp
-mp_face_mesh = mp.solutions.face_mesh
+from mediapipe.tasks.python import BaseOptions
+from mediapipe.tasks.python.vision import (
+    FaceLandmarker, FaceLandmarkerOptions, RunningMode
+)
+import os as _os
+_MODEL_DIR = _os.path.join(_os.path.dirname(_os.path.dirname(_os.path.dirname(_os.path.abspath(__file__)))), "mediapipe_models")
+_FACE_LANDMARKER_MODEL = _os.path.join(_MODEL_DIR, "face_landmarker_v2.task")
+
 landmark_points_68 = [162,234,93,58,172,136,149,148,152,377,378,365,397,288,323,454,389,
                       71,63,105,66,107,336,296,334,293,301,
                       168,197,5,4,75,97,2,326,305,
                       33,160,158,133,153,144,362,385,387,263,373,
                   380,61,39,37,0,267,269,291,405,314,17,84,181,78,82,13,312,308,317,14,87]
-def ExtractFaceFromFrameList(frames_list, vid_height, vid_width, out_size = 256):
-    pts_3d = np.zeros([len(frames_list), 478, 3])
-    with mp_face_mesh.FaceMesh(
-            static_image_mode=True,
-            max_num_faces=1,
-            refine_landmarks=True,
-            min_detection_confidence=0.5) as face_mesh:
 
-        for index, frame in tqdm.tqdm(enumerate(frames_list)):
-            results = face_mesh.process(cv2.cvtColor(frame, cv2.COLOR_BGR2RGB))
-            if not results.multi_face_landmarks:
-                print("****** WARNING! No face detected! ******")
-                pts_3d[index] = 0
-                return
-                # continue
-            image_height, image_width = frame.shape[:2]
-            for face_landmarks in results.multi_face_landmarks:
-                for index_, i in enumerate(face_landmarks.landmark):
-                    x_px = min(math.floor(i.x * image_width), image_width - 1)
-                    y_px = min(math.floor(i.y * image_height), image_height - 1)
-                    z_px = min(math.floor(i.z * image_height), image_height - 1)
-                    pts_3d[index, index_] = np.array([x_px, y_px, z_px])
+
+def _create_landmarker():
+    options = FaceLandmarkerOptions(
+        base_options=BaseOptions(model_asset_path=_FACE_LANDMARKER_MODEL),
+        running_mode=RunningMode.IMAGE,
+        num_faces=1,
+        min_face_detection_confidence=0.5)
+    return FaceLandmarker.create_from_options(options)
+
+_face_landmarker = _create_landmarker()
+
+
+def ExtractFaceFromFrameList(frames_list, vid_height, vid_width, out_size=256):
+    pts_3d = np.zeros([len(frames_list), 478, 3])
+    for index, frame in tqdm.tqdm(enumerate(frames_list)):
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        mp_image = mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb)
+        results = _face_landmarker.detect(mp_image)
+        if not results.face_landmarks:
+            print("****** WARNING! No face detected! ******")
+            pts_3d[index] = 0
+            return
+        image_height, image_width = frame.shape[:2]
+        for index_, landmark in enumerate(results.face_landmarks[0]):
+            x_px = min(math.floor(landmark.x * image_width), image_width - 1)
+            y_px = min(math.floor(landmark.y * image_height), image_height - 1)
+            z_px = min(math.floor(landmark.z * image_height), image_height - 1)
+            pts_3d[index, index_] = np.array([x_px, y_px, z_px])
 
     # 计算整个视频中人脸的范围
 

@@ -7,3 +7,8 @@ glfw
 PyOpenGL
 gradio
 sherpa-onnx
+fastapi
+uvicorn
+openai
+python-multipart
+pypdf

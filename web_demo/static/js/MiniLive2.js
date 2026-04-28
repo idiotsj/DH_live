@@ -227,8 +227,13 @@ if (characterDropdown) {
 const videoProcessor = new VideoProcessor();
 
 let frameIndex = 0;
-const frameInterval = 40;
 let lastFrameTime = performance.now();
+const FRAME_INTERVALS = {
+    idle: 40,
+    listening: 38,
+    thinking: 52,
+    speaking: 58,
+};
 
 // 原始webgl渲染
 const canvas_gl = document.getElementById('canvas_gl');
@@ -237,6 +242,87 @@ const gl = canvas_gl.getContext('webgl2', { antialias: false });
 // 最终显示的画布
 const canvas_video = document.getElementById('canvas_video');
 const ctx_video = canvas_video.getContext('2d');
+let avatarPresentationState = 'idle';
+let avatarSpeechPlaybackActive = false;
+let avatarSpeechPlaybackUntil = 0;
+const SPEAKING_NEUTRAL_RATIO = 0.34;
+
+function clampNumber(value, min, max) {
+    return Math.min(max, Math.max(min, value));
+}
+
+function getFrameInterval() {
+    return FRAME_INTERVALS[avatarPresentationState] || FRAME_INTERVALS.idle;
+}
+
+function getSpeakingNeutralFrameIndex() {
+    const totalFrames = videoProcessor.nbSampleTotal || videoProcessor.videoFrames.length || 1;
+    const neutralIndex = Math.floor(totalFrames * SPEAKING_NEUTRAL_RATIO);
+    return clampNumber(neutralIndex, 0, Math.max(0, videoProcessor.videoFrames.length - 1));
+}
+
+function getDisplayFrameIndex() {
+    const totalFrames = videoProcessor.videoFrames.length;
+    if (!totalFrames) {
+        return 0;
+    }
+    if (avatarPresentationState === 'speaking') {
+        return getSpeakingNeutralFrameIndex();
+    }
+    if (avatarPresentationState === 'thinking') {
+        const neutralIndex = getSpeakingNeutralFrameIndex();
+        const sway = Math.round(Math.sin(performance.now() / 260) * 2);
+        return clampNumber(neutralIndex + sway, 0, totalFrames - 1);
+    }
+    return frameIndex % totalFrames;
+}
+
+function updateAvatarStageEffect() {
+    const stageStyles = {
+        idle: {
+            transform: 'scale(1)',
+            filter: 'drop-shadow(0 16px 28px rgba(24, 16, 10, 0.18))',
+        },
+        listening: {
+            transform: 'scale(1.012)',
+            filter: 'drop-shadow(0 18px 34px rgba(43, 144, 217, 0.22))',
+        },
+        thinking: {
+            transform: 'scale(1.008)',
+            filter: 'drop-shadow(0 18px 34px rgba(242, 169, 0, 0.2))',
+        },
+        speaking: {
+            transform: 'scale(1.018)',
+            filter: 'drop-shadow(0 22px 42px rgba(72, 168, 104, 0.24)) saturate(1.04)',
+        },
+    };
+    const style = stageStyles[avatarPresentationState] || stageStyles.idle;
+    canvas_video.style.transition = 'transform 180ms ease, filter 180ms ease';
+    canvas_video.style.transform = style.transform;
+    canvas_video.style.filter = style.filter;
+}
+
+function isDigitalHumanPlaybackActive() {
+    return avatarSpeechPlaybackActive || performance.now() < avatarSpeechPlaybackUntil;
+}
+
+function setDigitalHumanState(state) {
+    avatarPresentationState = state || 'idle';
+    if (avatarPresentationState !== 'speaking') {
+        avatarSpeechPlaybackActive = false;
+        avatarSpeechPlaybackUntil = 0;
+    }
+    updateAvatarStageEffect();
+}
+
+function setDigitalHumanSpeechPlayback(active, durationMs = 0) {
+    avatarSpeechPlaybackActive = Boolean(active);
+    avatarSpeechPlaybackUntil = active ? performance.now() + Math.max(0, durationMs || 0) : 0;
+}
+
+window.setDigitalHumanState = setDigitalHumanState;
+window.setDigitalHumanSpeechPlayback = setDigitalHumanSpeechPlayback;
+window.__dhAssistantState = avatarPresentationState;
 
 // 缩放到128x128
 const resizedCanvas = document.createElement('canvas');
@@ -477,6 +563,7 @@ async function newVideoTask() {
     // 启动绘制循环
     await processVideoFrames();
     document.getElementById('startMessage').style.display = 'none';
+    updateAvatarStageEffect();
 }
 
 function cerateOrthoMatrix()
@@ -574,17 +661,18 @@ async function processVideoFrames() {
     if (frameIndex >= videoProcessor.videoFrames.length) {
         frameIndex = 0; // 重新开始
     }
+    const displayFrameIndex = getDisplayFrameIndex();
 
     if (tag_ios17)
     {
-        const { blob, duration, timestamp } = videoProcessor.videoFrames[frameIndex];
+        const { blob, duration, timestamp } = videoProcessor.videoFrames[displayFrameIndex];
         const img = await createImageBitmap(blob);
         ctx_video.drawImage(img, 0, 0, canvas_video.width, canvas_video.height);
         img.close(); // 及时释放内存
     }
     else
     {
-        const { img, duration, timestamp } = videoProcessor.videoFrames[frameIndex];
+        const { img, duration, timestamp } = videoProcessor.videoFrames[displayFrameIndex];
         ctx_video.drawImage(img, 0, 0, canvas_video.width, canvas_video.height);
     }
 
@@ -606,12 +694,12 @@ async function processVideoFrames() {
         ctx_video.fillText(`FPS: ${fps}`, canvas_video.width - 10, 20);
     }
 
-    processDataSet(frameIndex);
+    processDataSet(displayFrameIndex);
     frameIndex++;
 
     const currentTime = performance.now();
     const deltaTime = currentTime - lastFrameTime;
-    const delay = Math.max(0, frameInterval - deltaTime);
+    const delay = Math.max(0, getFrameInterval() - deltaTime);
     lastFrameTime = currentTime + delay;
     setTimeout(processVideoFrames, delay);
 }
@@ -637,7 +725,28 @@ async function processDataSet(currentDataSetIndex) {
 
     const subPoints = currentpoints.slice(16);
     Module._updateBlendShape(bsPtr, 12 * 4);
-    const bsArray = new Float32Array(Module.HEAPU8.buffer, bsPtr, 12);
+    const sourceBsArray = new Float32Array(Module.HEAPU8.buffer, bsPtr, 12);
+    const bsArray = new Float32Array(sourceBsArray);
+    if (avatarPresentationState === 'speaking') {
+        const playbackActive = isDigitalHumanPlaybackActive();
+        const pulseBase = playbackActive ? 0.24 : 0.16;
+        const pulseRange = playbackActive ? 0.28 : 0.18;
+        const pulse = pulseBase + (Math.sin(performance.now() / 72) * 0.5 + 0.5) * pulseRange;
+        for (let i = 0; i < 6 && i < bsArray.length; i++) {
+            const pulseBoost = i < 2 ? pulse : pulse * (playbackActive ? 0.68 : 0.52);
+            const scale = playbackActive ? 2.35 : 1.95;
+            bsArray[i] = clampNumber(bsArray[i] * scale + pulseBoost, -1.45, 1.45);
+        }
+        if (bsArray.length > 7) {
+            const cheekLift = playbackActive ? 0.08 : 0.04;
+            bsArray[6] = clampNumber(bsArray[6] + cheekLift, -1.0, 1.0);
+            bsArray[7] = clampNumber(bsArray[7] + cheekLift * 0.6, -1.0, 1.0);
+        }
+    } else if (avatarPresentationState === 'thinking') {
+        for (let i = 0; i < 4 && i < bsArray.length; i++) {
+            bsArray[i] = clampNumber(bsArray[i] * 1.1, -1.1, 1.1);
+        }
+    }
 
     render(matrix, subPoints, bsArray);
     // console.log("bsArray", bsArray);

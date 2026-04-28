@@ -1,126 +1,582 @@
+import argparse
+import asyncio
 import json
 import os
+import threading
 from contextlib import asynccontextmanager
-import re
-import asyncio
-import base64
+from dataclasses import dataclass
+from pathlib import Path
+
+import uvicorn
+from fastapi import FastAPI, File, Form, HTTPException, Request, UploadFile, WebSocket, WebSocketDisconnect
 from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
-from fastapi import FastAPI, Request, UploadFile, File,HTTPException,WebSocketDisconnect,WebSocket
-from voiceapi.asr import start_asr_stream, ASRResult,ASREngineManager
-import uvicorn
-import argparse
-from voiceapi.llm import llm_stream
-from voiceapi.tts import get_audio,TTSEngineManager
 
-# 2. 生命周期管理
+try:
+    from .voiceapi.knowledge_base import format_knowledge_context, get_kb, summarize_sources
+    from .voiceapi.llm import (
+        TEACHING_PERSONAS,
+        create_session,
+        delete_session,
+        get_session_detail,
+        list_sessions,
+        llm_stream,
+        reset_session,
+    )
+    from .voiceapi.runtime import build_health_status, build_runtime_status
+    from .voiceapi.runtime_state import (
+        begin_runtime_turn,
+        end_runtime_turn,
+        initialize_runtime_state,
+        mark_runtime_llm_first_chunk,
+        mark_runtime_tts_first_audio,
+        record_runtime_error,
+        record_runtime_event,
+        record_runtime_warning,
+        shutdown_runtime_state,
+    )
+    from .voiceapi.speech import (
+        ASRResult,
+        cleanup_speech,
+        get_speech_runtime_status,
+        initialize_speech,
+        set_last_tts_error,
+        start_managed_asr_stream,
+        synthesize_speech,
+    )
+except ImportError:
+    from voiceapi.knowledge_base import format_knowledge_context, get_kb, summarize_sources
+    from voiceapi.llm import (
+        TEACHING_PERSONAS,
+        create_session,
+        delete_session,
+        get_session_detail,
+        list_sessions,
+        llm_stream,
+        reset_session,
+    )
+    from voiceapi.runtime import build_health_status, build_runtime_status
+    from voiceapi.runtime_state import (
+        begin_runtime_turn,
+        end_runtime_turn,
+        initialize_runtime_state,
+        mark_runtime_llm_first_chunk,
+        mark_runtime_tts_first_audio,
+        record_runtime_error,
+        record_runtime_event,
+        record_runtime_warning,
+        shutdown_runtime_state,
+    )
+    from voiceapi.speech import (
+        ASRResult,
+        cleanup_speech,
+        get_speech_runtime_status,
+        initialize_speech,
+        set_last_tts_error,
+        start_managed_asr_stream,
+        synthesize_speech,
+    )
+
+
+APP_DIR = Path(__file__).resolve().parent
+STATIC_DIR = APP_DIR / "static"
+PROJECT_DIR = APP_DIR.parent
+
+
+def discover_models_root() -> str:
+    env_models_root = os.getenv("MODELS_ROOT", "").strip()
+    if env_models_root:
+        return env_models_root
+
+    for candidate in [PROJECT_DIR / "models", APP_DIR / "models", Path.cwd() / "models"]:
+        if candidate.is_dir():
+            return str(candidate)
+    return str(PROJECT_DIR / "models")
+
+
+def build_default_args():
+    return argparse.Namespace(
+        port=8888,
+        addr="0.0.0.0",
+        asr_provider="cpu",
+        tts_provider="cpu",
+        threads=2,
+        models_root=discover_models_root(),
+        asr_model="zipformer-bilingual",
+        asr_lang="zh",
+        tts_model="sherpa-onnx-vits-zh-ll",
+    )
+
+
+args = build_default_args()
+STREAM_END = object()
+PIPELINE_END = object()
+SYNC_STREAM_CHUNK = "chunk"
+SYNC_STREAM_ERROR = "error"
+SYNC_STREAM_DONE = "done"
+STREAMING_STRATEGY = "pipeline"
+DEFAULT_KB_UPLOAD_BYTES = 10 * 1024 * 1024
+DEFAULT_PIPELINE_SENTENCE_QUEUE_SIZE = 24
+DEFAULT_PIPELINE_PAYLOAD_QUEUE_SIZE = 24
+DEFAULT_TTS_TIMEOUT_SECONDS = 15.0
+
+PUNCTUATION_SET = {
+    "，",
+    "。",
+    "！",
+    "？",
+    "；",
+    "：",
+    "、",
+    "（",
+    "）",
+    "【",
+    "】",
+    "“",
+    "”",
+    ",",
+    ".",
+    "!",
+    "?",
+    ";",
+    ":",
+    "(",
+    ")",
+    "[",
+    "]",
+    '"',
+    "'",
+}
+
+
+def read_positive_int_env(env_name: str, default: int) -> int:
+    raw_value = os.getenv(env_name, "").strip()
+    if not raw_value:
+        return default
+    try:
+        value = int(raw_value)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+def read_positive_float_env(env_name: str, default: float) -> float:
+    raw_value = os.getenv(env_name, "").strip()
+    if not raw_value:
+        return default
+    try:
+        value = float(raw_value)
+    except ValueError:
+        return default
+    return value if value > 0 else default
+
+
+MAX_KB_UPLOAD_BYTES = read_positive_int_env("KB_MAX_UPLOAD_BYTES", DEFAULT_KB_UPLOAD_BYTES)
+PIPELINE_SENTENCE_QUEUE_MAXSIZE = read_positive_int_env(
+    "PIPELINE_SENTENCE_QUEUE_MAXSIZE",
+    DEFAULT_PIPELINE_SENTENCE_QUEUE_SIZE,
+)
+PIPELINE_PAYLOAD_QUEUE_MAXSIZE = read_positive_int_env(
+    "PIPELINE_PAYLOAD_QUEUE_MAXSIZE",
+    DEFAULT_PIPELINE_PAYLOAD_QUEUE_SIZE,
+)
+TTS_SENTENCE_TIMEOUT_SECONDS = read_positive_float_env(
+    "TTS_SENTENCE_TIMEOUT_SECONDS",
+    DEFAULT_TTS_TIMEOUT_SECONDS,
+)
+
+
+@dataclass
+class PipelinePayload:
+    text: str
+    audio: str
+    endpoint: bool = False
+    sources: list | None = None
+
+    def to_dict(self, session_id: str) -> dict:
+        payload = {
+            "text": self.text,
+            "audio": self.audio,
+            "endpoint": self.endpoint,
+            "session_id": session_id,
+        }
+        if self.sources is not None:
+            payload["sources"] = self.sources
+        return payload
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    # 服务启动时初始化模型（示例参数）
-    print("ASR模型正在初始化，请稍等")
-    ASREngineManager.initialize(samplerate=16000, args = args)
-    print("TTS模型正在初始化，请稍等")
-    TTSEngineManager.initialize(args = args)
-    yield
-    # 服务关闭时清理资源
-    if ASREngineManager.get_engine():
-        ASREngineManager.get_engine().cleanup()
+    initialize_runtime_state()
+    print("语音服务正在初始化，请稍等")
+    initialize_speech(args)
+    get_kb()
+    runtime = build_runtime_status()
+    record_runtime_event(
+        "runtime.startup",
+        "试点实时服务已完成初始化",
+        llm_mode=runtime["llm_mode"],
+        llm_source=runtime["llm_source"],
+        asr_mode=runtime["asr_mode"],
+        tts_mode=runtime["tts_mode"],
+        session_persistence=runtime["session_persistence"],
+        log_path=runtime["log_path"],
+    )
+    try:
+        yield
+    finally:
+        cleanup_speech()
+        shutdown_runtime_state()
 
 
 app = FastAPI(lifespan=lifespan)
-
-# 挂载静态文件
-app.mount("/static", StaticFiles(directory="web_demo/static"), name="static")
+app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
 
 
-def split_sentence(sentence, min_length=10):
-    # 定义包括小括号在内的主要标点符号
-    punctuations = r'[。？！；…，、()（）]'
-    # 使用正则表达式切分句子，保留标点符号
-    parts = re.split(f'({punctuations})', sentence)
-    parts = [p for p in parts if p]  # 移除空字符串
-    sentences = []
-    current = ''
-    for part in parts:
-        if current:
-            # 如果当前片段加上新片段长度超过最小长度，则将当前片段添加到结果中
-            if len(current) + len(part) >= min_length:
-                sentences.append(current + part)
-                current = ''
-            else:
-                current += part
-        else:
-            current = part
-    # 将剩余的片段添加到结果中
-    if len(current) >= 2:
-        sentences.append(current)
-    return sentences
+async def get_audio_or_empty(text, voice_speed=None, voice_id=None):
+    if not text:
+        return ""
+    try:
+        return await asyncio.wait_for(
+            synthesize_speech(text, voice_speed=voice_speed, voice_id=voice_id),
+            timeout=TTS_SENTENCE_TIMEOUT_SECONDS,
+        )
+    except asyncio.TimeoutError:
+        preview = text.strip().replace("\n", " ")[:40]
+        print(f"TTS生成超时，使用静音回退: {preview}")
+        set_last_tts_error("语音播报请求超时。")
+        record_runtime_warning(
+            "tts.timeout",
+            "单句 TTS 超时，已回退为静音片段",
+            text_preview=preview,
+        )
+        return ""
+    except asyncio.CancelledError:
+        raise
+    except Exception as exc:
+        print(f"TTS生成失败，使用静音回退: {exc}")
+        set_last_tts_error(str(exc))
+        record_runtime_warning(
+            "tts.failed",
+            "单句 TTS 合成失败，已回退为静音片段",
+            error=str(exc),
+        )
+        return ""
 
-PUNCTUATION_SET = {
-    '，', " ", '。', '！', '？', '；', '：', '、', '（', '）', '【', '】', '“', '”',
-    ',', '.', '!', '?', ';', ':', '(', ')', '[', ']', '"', "'"
-}
 
-async def gen_stream(prompt, asr = False, voice_speed=None, voice_id=None):
-    print("gen_stream", voice_speed, voice_id)
-    if asr:
-        chunk = {
-            "prompt": prompt
-        }
-        yield f"{json.dumps(chunk)}\n"  # 使用换行符分隔 JSON 块
-
-    # Streaming:
-    print("----- streaming request -----")
-    stream = llm_stream(prompt)
-    llm_answer_cache = ""
-    for chunk in stream:
-        if not chunk.choices:
-            continue
-        llm_answer_cache += chunk.choices[0].delta.content
-
-        # 查找第一个标点符号的位置
-        punctuation_pos = -1
-        for i, char in enumerate(llm_answer_cache[8:]):
-            if char in PUNCTUATION_SET:
-                punctuation_pos = i + 8
-                break
-        # 如果找到标点符号且第一小句字数大于8
-        if punctuation_pos != -1:
-            # 获取第一小句
-            first_sentence = llm_answer_cache[:punctuation_pos + 1]
-            # 剩余的文字
-            remaining_text = llm_answer_cache[punctuation_pos + 1:]
-            print("get_audio: ", first_sentence)
-            base64_string = await get_audio(first_sentence, voice_id=voice_id, voice_speed=voice_speed)
-            chunk = {
-                "text": first_sentence,
-                "audio": base64_string,
-                "endpoint": False
-            }
-
-            # 更新缓存为剩余的文字
-            llm_answer_cache = remaining_text
-            yield f"{json.dumps(chunk)}\n"  # 使用换行符分隔 JSON 块
-            await asyncio.sleep(0.2)  # 模拟异步延迟
-    print("get_audio: ", llm_answer_cache)
-    if len(llm_answer_cache) >= 2:
-        base64_string = await get_audio(llm_answer_cache, voice_id=voice_id, voice_speed=voice_speed)
-    else:
-        base64_string = ""
-    chunk = {
-            "text": llm_answer_cache,
-            "audio": base64_string,
-            "endpoint": True
+def lookup_knowledge_context(prompt: str, filters: dict | None = None):
+    kb = get_kb()
+    chunks = kb.search(prompt, top_k=3, filters=filters)
+    return {
+        "chunks": chunks,
+        "context": format_knowledge_context(chunks),
+        "sources": summarize_sources(chunks),
     }
-    yield f"{json.dumps(chunk)}\n"  # 使用换行符分隔 JSON 块
+
+
+def print_runtime_check(args) -> None:
+    initialize_runtime_state()
+    runtime = build_runtime_status(args=args, include_kb=False, use_live_runtime=False)
+    record_runtime_event(
+        "runtime.check",
+        "已执行运行时检查",
+        runtime_mode=runtime["runtime_mode"],
+        llm_mode=runtime["llm_mode"],
+        asr_mode=runtime["asr_mode"],
+        tts_mode=runtime["tts_mode"],
+    )
+    print(json.dumps(runtime, ensure_ascii=False, indent=2))
+
+
+def validate_kb_upload(file_name: str, raw_bytes: bytes) -> None:
+    safe_name = Path(file_name or "").name
+    if not safe_name:
+        raise ValueError("请先选择要上传的教材文件。")
+    if not raw_bytes:
+        raise ValueError("上传文件为空，请重新选择文件。")
+    if len(raw_bytes) > MAX_KB_UPLOAD_BYTES:
+        size_mb = round(MAX_KB_UPLOAD_BYTES / (1024 * 1024), 1)
+        raise ValueError(f"上传文件过大，请控制在 {size_mb} MB 以内。")
+
+
+def extract_ready_sentences(buffer: str, min_prefix_length: int = 8) -> tuple[list[str], str]:
+    ready_sentences = []
+    remaining = buffer
+
+    while len(remaining) >= min_prefix_length:
+        punctuation_pos = -1
+        for index, char in enumerate(remaining[min_prefix_length:]):
+            if char in PUNCTUATION_SET:
+                punctuation_pos = index + min_prefix_length
+                break
+        if punctuation_pos == -1:
+            break
+        ready_sentences.append(remaining[: punctuation_pos + 1])
+        remaining = remaining[punctuation_pos + 1 :]
+
+    return ready_sentences, remaining
+
+
+async def llm_sentence_producer(
+    stream,
+    sentence_queue: asyncio.Queue,
+    *,
+    turn_id: str | None = None,
+) -> str:
+    llm_answer_cache = ""
+    full_answer = ""
+    was_cancelled = False
+    first_chunk_received = False
+
+    try:
+        async for chunk in iterate_stream_chunks(stream):
+            if not getattr(chunk, "choices", None):
+                continue
+
+            delta = getattr(chunk.choices[0], "delta", None)
+            content = getattr(delta, "content", None)
+            if not content:
+                continue
+
+            if not first_chunk_received:
+                mark_runtime_llm_first_chunk(turn_id)
+                first_chunk_received = True
+            llm_answer_cache += content
+            full_answer += content
+            ready_sentences, llm_answer_cache = extract_ready_sentences(llm_answer_cache)
+            for sentence in ready_sentences:
+                await sentence_queue.put(sentence)
+    except asyncio.CancelledError:
+        was_cancelled = True
+        raise
+    except Exception as exc:
+        print(f"LLM流式输出异常，使用友好收尾: {exc}")
+        if not full_answer.strip():
+            fallback_text = "当前回答中途断开了，我先按演示模式帮你收个尾。"
+            full_answer = fallback_text
+            await sentence_queue.put(fallback_text)
+    finally:
+        if not was_cancelled:
+            if llm_answer_cache.strip():
+                await sentence_queue.put(llm_answer_cache)
+            await sentence_queue.put(PIPELINE_END)
+
+    return full_answer.strip() or llm_answer_cache.strip()
+
+
+async def tts_pipeline_worker(
+    sentence_queue: asyncio.Queue,
+    payload_queue: asyncio.Queue,
+    *,
+    voice_speed=None,
+    voice_id=None,
+    sources: list | None = None,
+    turn_id: str | None = None,
+) -> None:
+    first_audio_sent = False
+    try:
+        while True:
+            sentence = await sentence_queue.get()
+            if sentence is PIPELINE_END:
+                break
+            audio = await get_audio_or_empty(
+                sentence,
+                voice_id=voice_id,
+                voice_speed=voice_speed,
+            )
+            if audio and not first_audio_sent:
+                mark_runtime_tts_first_audio(turn_id)
+                first_audio_sent = True
+            await payload_queue.put(PipelinePayload(text=sentence, audio=audio, endpoint=False))
+    except asyncio.CancelledError:
+        raise
+    else:
+        await payload_queue.put(
+            PipelinePayload(text="", audio="", endpoint=True, sources=sources or [])
+        )
+
+
+async def iterate_stream_chunks(stream):
+    if hasattr(stream, "__aiter__"):
+        async for chunk in stream:
+            yield chunk
+        return
+
+    loop = asyncio.get_running_loop()
+    chunk_queue: asyncio.Queue = asyncio.Queue()
+
+    def pump_sync_stream() -> None:
+        try:
+            for chunk in stream:
+                loop.call_soon_threadsafe(
+                    chunk_queue.put_nowait,
+                    (SYNC_STREAM_CHUNK, chunk),
+                )
+        except Exception as exc:
+            loop.call_soon_threadsafe(
+                chunk_queue.put_nowait,
+                (SYNC_STREAM_ERROR, exc),
+            )
+        finally:
+            loop.call_soon_threadsafe(
+                chunk_queue.put_nowait,
+                (SYNC_STREAM_DONE, STREAM_END),
+            )
+
+    worker = threading.Thread(target=pump_sync_stream, daemon=True)
+    worker.start()
+
+    while True:
+        event_type, payload = await chunk_queue.get()
+        if event_type == SYNC_STREAM_CHUNK:
+            yield payload
+            continue
+        if event_type == SYNC_STREAM_ERROR:
+            raise payload
+        break
+
+
+async def gen_stream(
+    prompt,
+    session_id=None,
+    persona="default",
+    teaching_mode=False,
+    use_knowledge=False,
+    knowledge_filters=None,
+    asr=False,
+    voice_speed=None,
+    voice_id=None,
+):
+    if asr:
+        yield f"{json.dumps({'prompt': prompt}, ensure_ascii=False)}\n"
+
+    knowledge_context = ""
+    sources = []
+    if use_knowledge:
+        knowledge = lookup_knowledge_context(prompt, filters=knowledge_filters)
+        knowledge_context = knowledge["context"]
+        sources = knowledge["sources"]
+
+    print("----- streaming request -----")
+    stream, session = llm_stream(
+        prompt,
+        session_id=session_id,
+        persona=persona,
+        teaching_mode=teaching_mode,
+        knowledge_context=knowledge_context,
+    )
+    turn_id = begin_runtime_turn(
+        session_id=session.session_id,
+        persona=session.persona,
+        input_mode="asr" if asr else "text",
+    )
+    sentence_queue: asyncio.Queue = asyncio.Queue(maxsize=PIPELINE_SENTENCE_QUEUE_MAXSIZE)
+    payload_queue: asyncio.Queue = asyncio.Queue(maxsize=PIPELINE_PAYLOAD_QUEUE_MAXSIZE)
+    producer_task = asyncio.create_task(
+        llm_sentence_producer(stream, sentence_queue, turn_id=turn_id)
+    )
+    worker_task = asyncio.create_task(
+        tts_pipeline_worker(
+            sentence_queue,
+            payload_queue,
+            voice_speed=voice_speed,
+            voice_id=voice_id,
+            sources=sources,
+            turn_id=turn_id,
+        )
+    )
+    full_answer = ""
+    turn_status = "cancelled"
+
+    try:
+        while True:
+            payload: PipelinePayload = await payload_queue.get()
+            yield f"{json.dumps(payload.to_dict(session.session_id), ensure_ascii=False)}\n"
+            if payload.endpoint:
+                turn_status = "completed"
+                break
+            await asyncio.sleep(0.02)
+    finally:
+        full_answer = await finalize_pipeline_tasks(
+            producer_task=producer_task,
+            worker_task=worker_task,
+            sentence_queue=sentence_queue,
+        )
+        end_runtime_turn(turn_id, status=turn_status)
+
+    if full_answer:
+        session.add_message("assistant", full_answer, sources=sources)
+
+
+async def finalize_pipeline_tasks(
+    *,
+    producer_task: asyncio.Task,
+    worker_task: asyncio.Task,
+    sentence_queue: asyncio.Queue,
+) -> str:
+    if not producer_task.done():
+        producer_task.cancel()
+    try:
+        sentence_queue.put_nowait(PIPELINE_END)
+    except asyncio.QueueFull:
+        pass
+    except RuntimeError:
+        pass
+    if not worker_task.done():
+        worker_task.cancel()
+
+    producer_result, worker_result = await asyncio.gather(
+        producer_task,
+        worker_task,
+        return_exceptions=True,
+    )
+
+    if isinstance(worker_result, Exception) and not isinstance(worker_result, asyncio.CancelledError):
+        print(f"TTS流水线提前结束: {worker_result}")
+
+    if isinstance(producer_result, str):
+        return producer_result
+    if isinstance(producer_result, Exception) and not isinstance(
+        producer_result,
+        asyncio.CancelledError,
+    ):
+        print(f"LLM流水线提前结束: {producer_result}")
+    return ""
+
+
+@app.get("/healthz")
+async def healthz():
+    return build_health_status()
+
+
+@app.get("/runtime/status")
+async def runtime_status():
+    return build_runtime_status()
+
 
 @app.websocket("/asr")
 async def websocket_asr(websocket: WebSocket, samplerate: int = 16000):
     await websocket.accept()
 
-    asr_stream = await start_asr_stream(samplerate, args)
+    speech_runtime = get_speech_runtime_status()
+    if not speech_runtime["asr_ready"]:
+        record_runtime_warning(
+            "asr.unavailable",
+            "ASR 当前不可用，已提示前端切换文字模式",
+            reason=speech_runtime["asr_reason"],
+        )
+        await websocket.send_json(
+            {
+                "text": f"语音识别当前不可用，请先使用文字模式。{speech_runtime['asr_reason']}",
+                "finished": True,
+                "idx": -1,
+            }
+        )
+        await websocket.close()
+        return
+
+    asr_stream = await start_managed_asr_stream(samplerate)
     if not asr_stream:
-        print("failed to start ASR stream")
         await websocket.close()
         return
 
@@ -128,23 +584,18 @@ async def websocket_asr(websocket: WebSocket, samplerate: int = 16000):
         while True:
             try:
                 data = await asyncio.wait_for(websocket.receive(), timeout=1.0)
-                # print(f"message: {data}")
             except asyncio.TimeoutError:
-                continue  # 没有数据到达，继续循环
+                continue
 
             if "text" in data.keys():
-                print(f"Received text message: {data}")
-                data = data["text"]
-                if data.strip() == "vad":
-                    print("VAD signal received")
+                text_data = data["text"]
+                if text_data.strip() == "vad":
                     await asr_stream.vad_touched()
             elif "bytes" in data.keys():
                 pcm_bytes = data["bytes"]
-                print("XXXX pcm_bytes", len(pcm_bytes))
                 if not pcm_bytes:
                     return
                 await asr_stream.write(pcm_bytes)
-
 
     async def task_send_result():
         while True:
@@ -152,20 +603,180 @@ async def websocket_asr(websocket: WebSocket, samplerate: int = 16000):
             if not result:
                 return
             await websocket.send_json(result.to_dict())
+
     try:
         await asyncio.gather(task_recv_pcm(), task_send_result())
     except WebSocketDisconnect:
         print("asr: disconnected")
+        record_runtime_event("asr.disconnected", "语音识别 websocket 已断开")
     finally:
         await asr_stream.close()
 
-@app.post("/eb_stream")    # 前端调用的path
+
+@app.post("/session/new")
+async def create_demo_session(request: Request):
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+
+    persona = body.get("persona", "default")
+    session = create_session(persona=persona)
+    record_runtime_event(
+        "session.created",
+        "已创建新会话",
+        session_id=session.session_id,
+        persona=session.persona,
+        title=session.title,
+    )
+    return {
+        "session_id": session.session_id,
+        "title": session.title,
+        "persona": session.persona,
+        "persona_name": TEACHING_PERSONAS[session.persona]["label"],
+    }
+
+
+@app.get("/session/list")
+async def list_demo_sessions(limit: int = 20):
+    return list_sessions(limit=limit)
+
+
+@app.get("/session/{session_id}")
+async def get_demo_session(session_id: str):
+    detail = get_session_detail(session_id)
+    if detail is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return detail
+
+
+@app.post("/session/{session_id}/reset")
+async def reset_demo_session(session_id: str):
+    session = reset_session(session_id)
+    if session is None:
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {
+        "session_id": session.session_id,
+        "title": session.title,
+        "persona": session.persona,
+        "status": "reset",
+    }
+
+
+@app.delete("/session/{session_id}")
+async def delete_demo_session(session_id: str):
+    if not delete_session(session_id):
+        raise HTTPException(status_code=404, detail="Session not found")
+    return {"session_id": session_id, "status": "deleted"}
+
+
+@app.post("/kb/upload")
+async def kb_upload(
+    file: UploadFile = File(...),
+    tag: str = Form(""),
+    subject: str = Form(""),
+    grade: str = Form(""),
+    chapter: str = Form(""),
+):
+    try:
+        content = await file.read(MAX_KB_UPLOAD_BYTES + 1)
+        validate_kb_upload(file.filename or "", content)
+        record = get_kb().add_uploaded_file(
+            file_name=file.filename or "",
+            raw_bytes=content,
+            metadata={
+                "tag": tag,
+                "subject": subject,
+                "grade": grade,
+                "chapter": chapter,
+            },
+        )
+        record_runtime_event(
+            "knowledge.uploaded",
+            "教材已上传并完成索引",
+            doc_id=record["doc_id"],
+            file_name=record["file_name"],
+            characters=record["characters"],
+        )
+        return record
+    except ValueError as exc:
+        record_runtime_warning(
+            "knowledge.upload_validation_failed",
+            "教材上传校验失败",
+            file_name=file.filename or "",
+            error=str(exc),
+        )
+        raise HTTPException(status_code=400, detail=str(exc))
+    except Exception as exc:
+        record_runtime_error(
+            "knowledge.upload_failed",
+            "教材上传或解析失败",
+            file_name=file.filename or "",
+            error=str(exc),
+        )
+        raise HTTPException(status_code=500, detail=str(exc))
+
+
+@app.get("/kb/list")
+async def kb_list():
+    return get_kb().list_documents()
+
+
+@app.delete("/kb/{doc_id}")
+async def kb_delete(doc_id: str):
+    try:
+        get_kb().remove_document(doc_id)
+        record_runtime_event("knowledge.deleted", "教材已删除", doc_id=doc_id)
+        return {"status": "deleted", "doc_id": doc_id}
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc))
+
+
+@app.get("/kb/search")
+async def kb_search(
+    query: str,
+    top_k: int = 3,
+    tag: str = "",
+    subject: str = "",
+    grade: str = "",
+    chapter: str = "",
+):
+    filters = {
+        "tag": tag,
+        "subject": subject,
+        "grade": grade,
+        "chapter": chapter,
+    }
+    results = get_kb().search(query=query, top_k=top_k, filters=filters)
+    return [
+        {
+            "doc_id": chunk.doc_id,
+            "content": chunk.content,
+            "source": chunk.metadata.get("source", ""),
+            "tag": chunk.metadata.get("tag", ""),
+            "score": round(chunk.score, 4),
+        }
+        for chunk in results
+    ]
+
+
+@app.post("/eb_stream")
 async def eb_stream(request: Request):
     try:
         body = await request.json()
         input_mode = body.get("input_mode")
         voice_speed = body.get("voice_speed", 1.0)
         voice_id = body.get("voice_id", 0)
+        session_id = body.get("session_id")
+        persona = body.get("persona", "default")
+        teaching_mode = bool(body.get("teaching_mode", False))
+        use_knowledge = bool(body.get("use_knowledge", False))
+        knowledge_filters = {
+            "tag": body.get("knowledge_tag", ""),
+            "subject": body.get("knowledge_subject", ""),
+            "grade": body.get("knowledge_grade", ""),
+            "chapter": body.get("knowledge_chapter", ""),
+        }
 
         if voice_speed == "":
             voice_speed = 1.0
@@ -173,52 +784,79 @@ async def eb_stream(request: Request):
             voice_id = 0
 
         if input_mode == "text":
-            prompt = body.get("prompt")
-            return StreamingResponse(gen_stream(prompt, asr=False, voice_speed=voice_speed, voice_id=voice_id), media_type="application/json")
-        else:
-            raise HTTPException(status_code=400, detail="Invalid input mode")
-    except Exception as e:
-        raise HTTPException(status_code=500, detail=str(e))
+            prompt = body.get("prompt", "")
+            return StreamingResponse(
+                gen_stream(
+                    prompt,
+                    session_id=session_id,
+                    persona=persona,
+                    teaching_mode=teaching_mode,
+                    use_knowledge=use_knowledge,
+                    knowledge_filters=knowledge_filters,
+                    asr=False,
+                    voice_speed=voice_speed,
+                    voice_id=voice_id,
+                ),
+                media_type="application/json",
+            )
+        raise HTTPException(status_code=400, detail="Invalid input mode")
+    except HTTPException:
+        raise
+    except Exception as exc:
+        record_runtime_error(
+            "stream.request_failed",
+            "流式问答请求失败",
+            error=str(exc),
+        )
+        raise HTTPException(status_code=500, detail=str(exc))
 
-# 启动Uvicorn服务器
+
 if __name__ == "__main__":
-    models_root = './models'
-
-    for d in ['.', '..', 'web_demo']:
-        if os.path.isdir(f'{d}/models'):
-            models_root = f'{d}/models'
-            break
-
     parser = argparse.ArgumentParser()
     parser.add_argument("--port", type=int, default=8888, help="port number")
-    parser.add_argument("--addr", type=str,
-                        default="0.0.0.0", help="serve address")
-
-    parser.add_argument("--asr-provider", type=str,
-                        default="cpu", help="asr provider, cpu or cuda")
-    parser.add_argument("--tts-provider", type=str,
-                        default="cpu", help="tts provider, cpu or cuda")
-
-    parser.add_argument("--threads", type=int, default=2,
-                        help="number of threads")
-
-    parser.add_argument("--models-root", type=str, default=models_root,
-                        help="model root directory")
-
-    parser.add_argument("--asr-model", type=str, default='zipformer-bilingual',
-                        help="ASR model name: zipformer-bilingual, sensevoice, paraformer-trilingual, paraformer-en, whisper-medium")
-
-    parser.add_argument("--asr-lang", type=str, default='zh',
-                        help="ASR language, zh, en, ja, ko, yue")
-
-    parser.add_argument("--tts-model", type=str, default='sherpa-onnx-vits-zh-ll',
-                        help="TTS model name: vits-zh-hf-theresa, vits-melo-tts-zh_en")
+    parser.add_argument("--addr", type=str, default="0.0.0.0", help="serve address")
+    parser.add_argument(
+        "--asr-provider", type=str, default="cpu", help="onnx provider, cpu or cuda"
+    )
+    parser.add_argument(
+        "--tts-provider", type=str, default="cpu", help="onnx provider, cpu or cuda"
+    )
+    parser.add_argument("--threads", type=int, default=2, help="number of threads")
+    parser.add_argument(
+        "--models-root", type=str, default=discover_models_root(), help="model root directory"
+    )
+    parser.add_argument(
+        "--asr-model",
+        type=str,
+        default="zipformer-bilingual",
+        help="ASR model name: zipformer-bilingual, sensevoice, paraformer-trilingual, paraformer-en, whisper-medium",
+    )
+    parser.add_argument(
+        "--asr-lang",
+        type=str,
+        default="zh",
+        help="ASR language, zh, en, ja, ko, yue",
+    )
+    parser.add_argument(
+        "--tts-model",
+        type=str,
+        default="sherpa-onnx-vits-zh-ll",
+        help="TTS model name: vits-zh-hf-theresa, vits-melo-tts-zh_en",
+    )
+    parser.add_argument(
+        "--check",
+        action="store_true",
+        help="inspect runtime configuration without starting the web service",
+    )
 
     args = parser.parse_args()
 
-    if args.tts_model == 'vits-melo-tts-zh_en' and args.tts_provider == 'cuda':
-        print(
-            "vits-melo-tts-zh_en does not support CUDA fallback to CPU")
-        args.tts_provider = 'cpu'
+    if args.tts_model == "vits-melo-tts-zh_en" and args.tts_provider == "cuda":
+        print("vits-melo-tts-zh_en does not support CUDA fallback to CPU")
+        args.tts_provider = "cpu"
+
+    if args.check:
+        print_runtime_check(args)
+        raise SystemExit(0)
 
     uvicorn.run(app, host=args.addr, port=args.port)
