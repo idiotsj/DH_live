@@ -159,6 +159,39 @@ class RealtimeApiTests(unittest.TestCase):
             self.assertEqual(config_payload["chat_base_url"], "https://generic.example/v1")
             self.assertEqual(config_payload["chat_model"], "gpt-5.3-codex-spark")
 
+    def test_user_config_endpoint_reflects_environment_without_exposing_keys(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            db_path = str(Path(temp_dir) / "demo.sqlite3")
+            log_dir = str(Path(temp_dir) / "runtime_logs")
+            env = {
+                "DEMO_LLM_MODE": "provider",
+                "ASR_BACKEND": "disabled",
+                "TTS_BACKEND": "disabled",
+                "KB_PERSIST_DIR": str(temp_dir),
+                "DB_PATH": db_path,
+                "RUNTIME_LOG_DIR": log_dir,
+                "USER_CONFIG_PATH": str(Path(temp_dir) / "user_settings.json"),
+                "LLM_PROVIDER": "generic",
+                "LLM_API_KEY": "generic-key",
+                "LLM_BASE_URL": "https://generic.example/v1",
+                "LLM_MODEL": "gpt-5.3-codex-spark",
+            }
+            previous_kb = self.reset_runtime_singletons()
+            try:
+                with patch.dict(os.environ, env, clear=False):
+                    with TestClient(server_realtime.app) as client:
+                        response = client.get("/user/config")
+                        self.assertEqual(response.status_code, 200)
+                        payload = response.json()
+                        self.assertEqual(payload["chat_provider"], "generic")
+                        self.assertEqual(payload["chat_base_url"], "https://generic.example/v1")
+                        self.assertEqual(payload["chat_model"], "gpt-5.3-codex-spark")
+                        self.assertTrue(payload["chat_api_key_configured"])
+                        self.assertEqual(payload["chat_api_key"], "")
+            finally:
+                knowledge_base_module._kb_instance = previous_kb
+                shutdown_runtime_state()
+
     def test_session_memory_and_reset_roundtrip(self):
         with self.make_client() as client:
             session_response = client.post("/session/new", json={"persona": "math"})

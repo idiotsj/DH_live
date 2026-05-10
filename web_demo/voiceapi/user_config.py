@@ -13,6 +13,31 @@ DEFAULT_ZHIPU_TTS_MODEL = "glm-tts"
 DEFAULT_DIALOG_API_PATH = "/eb_stream"
 DEFAULT_ASR_WS_PATH = "/asr?samplerate=16000"
 DEFAULT_USER_CONFIG_PATH = Path(__file__).resolve().parents[2] / "user_settings.json"
+SECRET_CONFIG_FIELDS = {
+    "chat_api_key",
+    "zhipu_api_key",
+    "llm_api_key",
+    "zhipu_tts_api_key",
+    "tts_api_key",
+}
+PERSISTED_USER_CONFIG_FIELDS = (
+    "public_base_url",
+    "dialog_api_url",
+    "asr_ws_url",
+    "chat_provider",
+    "chat_api_key",
+    "chat_base_url",
+    "chat_model",
+    "demo_llm_mode",
+    "cloud_asr_url",
+    "cloud_tts_url",
+    "zhipu_tts_api_key",
+    "zhipu_tts_base_url",
+    "zhipu_tts_model",
+    "tts_api_key",
+    "tts_base_url",
+    "tts_model",
+)
 
 USER_CONFIG_FIELDS = {
     "public_base_url": "",
@@ -65,6 +90,8 @@ ENV_ALIAS_MAP = {
 _CACHE_LOCK = threading.Lock()
 _CONFIG_CACHE: Optional[dict] = None
 _CONFIG_MTIME: Optional[int] = None
+_ENV_BASELINE_CONFIG: Optional[dict] = None
+_ENV_BASELINE_SOURCE_KEY: Optional[str] = None
 
 
 def get_user_config_path() -> Path:
@@ -182,6 +209,10 @@ def _hydrate_chat_fields(config: dict) -> dict:
 
 
 def _materialize_legacy_llm_fields(config: dict) -> dict:
+    return _materialize_legacy_llm_fields_with_defaults(config, include_defaults=True)
+
+
+def _materialize_legacy_llm_fields_with_defaults(config: dict, *, include_defaults: bool) -> dict:
     materialized = dict(config)
     provider = _detect_chat_provider(materialized)
     materialized["chat_provider"] = provider
@@ -193,20 +224,86 @@ def _materialize_legacy_llm_fields(config: dict) -> dict:
 
     if provider == "generic":
         materialized["llm_api_key"] = chat_api_key
-        materialized["llm_base_url"] = chat_base_url
-        materialized["llm_model"] = chat_model
+        materialized["llm_base_url"] = chat_base_url or (DEFAULT_ZHIPU_BASE_URL if include_defaults else "")
+        materialized["llm_model"] = chat_model or (DEFAULT_ZHIPU_MODEL if include_defaults else "")
         materialized["zhipu_api_key"] = ""
-        materialized["zhipu_base_url"] = DEFAULT_ZHIPU_BASE_URL
-        materialized["zhipu_model"] = DEFAULT_ZHIPU_MODEL
+        materialized["zhipu_base_url"] = DEFAULT_ZHIPU_BASE_URL if include_defaults else ""
+        materialized["zhipu_model"] = DEFAULT_ZHIPU_MODEL if include_defaults else ""
     else:
         materialized["zhipu_api_key"] = chat_api_key
-        materialized["zhipu_base_url"] = chat_base_url or DEFAULT_ZHIPU_BASE_URL
-        materialized["zhipu_model"] = chat_model or DEFAULT_ZHIPU_MODEL
+        materialized["zhipu_base_url"] = chat_base_url or (DEFAULT_ZHIPU_BASE_URL if include_defaults else "")
+        materialized["zhipu_model"] = chat_model or (DEFAULT_ZHIPU_MODEL if include_defaults else "")
         materialized["llm_api_key"] = ""
         materialized["llm_base_url"] = ""
         materialized["llm_model"] = ""
 
     return materialized
+
+
+def _project_persisted_user_config(config: dict) -> dict:
+    return {
+        key: _normalize_string(config.get(key), USER_CONFIG_FIELDS.get(key, ""))
+        for key in PERSISTED_USER_CONFIG_FIELDS
+    }
+
+
+def _prune_user_config_for_disk(config: dict) -> dict:
+    pruned = {}
+    for key in PERSISTED_USER_CONFIG_FIELDS:
+        value = _normalize_string(config.get(key), USER_CONFIG_FIELDS.get(key, ""))
+        default = USER_CONFIG_FIELDS.get(key, "")
+        if key in SECRET_CONFIG_FIELDS:
+            if value:
+                pruned[key] = value
+            continue
+        if not value:
+            continue
+        if value == default:
+            continue
+        pruned[key] = value
+    return pruned
+
+
+def _read_explicit_env_alias_values(source: Optional[dict] = None) -> dict:
+    env_source = os.environ if source is None else source
+    values = {}
+    for env_name, config_key in ENV_ALIAS_MAP.items():
+        value = _normalize_string(env_source.get(env_name, ""), "")
+        if value:
+            values[config_key] = value
+    return values
+
+
+def _build_runtime_config_from_env(source: Optional[dict] = None) -> dict:
+    env_values = _read_explicit_env_alias_values(source=source)
+    return _materialize_legacy_llm_fields_with_defaults(
+        _build_effective_user_config(overrides=env_values),
+        include_defaults=False,
+    )
+
+
+def _build_effective_user_config(base_config: Optional[dict] = None, overrides: Optional[dict] = None) -> dict:
+    merged = {}
+    if base_config:
+        merged.update(base_config)
+    if overrides:
+        merged.update(overrides)
+    merged = _sanitize_user_config(merged, fill_defaults=False)
+    return _hydrate_chat_fields(merged)
+
+
+def _build_effective_user_config_from_current_runtime() -> dict:
+    return _build_effective_user_config(base_config=_build_runtime_config_from_env())
+
+
+def _get_environment_baseline() -> dict:
+    global _ENV_BASELINE_CONFIG, _ENV_BASELINE_SOURCE_KEY
+
+    source_key = str(get_user_config_path())
+    if _ENV_BASELINE_CONFIG is None or _ENV_BASELINE_SOURCE_KEY != source_key:
+        _ENV_BASELINE_CONFIG = _build_runtime_config_from_env()
+        _ENV_BASELINE_SOURCE_KEY = source_key
+    return dict(_ENV_BASELINE_CONFIG)
 
 
 def load_user_config_overrides(*, force_reload: bool = False) -> dict:
@@ -230,15 +327,23 @@ def load_user_config_overrides(*, force_reload: bool = False) -> dict:
 
 def load_user_config(*, force_reload: bool = False) -> dict:
     overrides = load_user_config_overrides(force_reload=force_reload)
-    return _hydrate_chat_fields(overrides)
+    return _build_effective_user_config(overrides=overrides)
 
 
 def save_user_config(data: dict) -> dict:
     global _CONFIG_CACHE, _CONFIG_MTIME
 
-    config = _sanitize_user_config(data, fill_defaults=False)
-    config = _hydrate_chat_fields(config)
-    config = _materialize_legacy_llm_fields(config)
+    existing_overrides = load_user_config_overrides(force_reload=True)
+    incoming = _sanitize_user_config(data, fill_defaults=False)
+    merged = dict(existing_overrides)
+    for key, value in incoming.items():
+        if key in SECRET_CONFIG_FIELDS and not value:
+            continue
+        merged[key] = value
+
+    config = _hydrate_chat_fields(merged)
+    config = _project_persisted_user_config(config)
+    config = _prune_user_config_for_disk(config)
     path = get_user_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -253,23 +358,18 @@ def save_user_config(data: dict) -> dict:
 
 
 def apply_user_config_to_environment(config: Optional[dict] = None) -> dict:
-    effective_config = (
-        load_user_config()
-        if config is None
-        else _sanitize_user_config(config, fill_defaults=False)
-    )
-    effective_config = _hydrate_chat_fields(effective_config)
-    effective_config = _materialize_legacy_llm_fields(effective_config)
+    base_config = _get_environment_baseline()
+    overrides = load_user_config_overrides() if config is None else _sanitize_user_config(config, fill_defaults=False)
+    effective_config = _build_effective_user_config(base_config=base_config, overrides=overrides)
+    materialized = _materialize_legacy_llm_fields_with_defaults(effective_config, include_defaults=False)
     for env_name, config_key in ENV_ALIAS_MAP.items():
-        if config_key not in effective_config:
-            continue
-        os.environ[env_name] = _normalize_string(effective_config.get(config_key), "")
-    return dict(effective_config)
+        os.environ[env_name] = _normalize_string(materialized.get(config_key), "")
+    return dict(materialized)
 
 
 def apply_saved_user_config_to_environment(*, force_reload: bool = False) -> dict:
-    config = load_user_config(force_reload=force_reload)
-    return apply_user_config_to_environment(config)
+    overrides = load_user_config_overrides(force_reload=force_reload)
+    return apply_user_config_to_environment(overrides)
 
 
 def get_config_value(env_name: str, default: str = "") -> str:
@@ -277,7 +377,9 @@ def get_config_value(env_name: str, default: str = "") -> str:
     if config_key:
         overrides = load_user_config_overrides()
         if config_key in overrides:
-            return _normalize_string(overrides.get(config_key), default)
+            override_value = _normalize_string(overrides.get(config_key), "")
+            if override_value:
+                return override_value
     return os.getenv(env_name, "").strip() or default
 
 
@@ -354,9 +456,9 @@ def build_frontend_runtime_config(request_base_url: Optional[str] = None) -> dic
 
 
 def build_user_config_payload(request_base_url: Optional[str] = None) -> dict:
-    config = load_user_config()
+    config = _build_effective_user_config_from_current_runtime()
     frontend_runtime = build_frontend_runtime_config(request_base_url=request_base_url)
-    return {
+    payload = {
         **config,
         "config_path": str(get_user_config_path()),
         "dialog_api_url_effective": frontend_runtime["dialog_api_url"],
@@ -368,3 +470,7 @@ def build_user_config_payload(request_base_url: Optional[str] = None) -> dict:
         "zhipu_tts_api_key_configured": bool(config.get("zhipu_tts_api_key")),
         "tts_api_key_configured": bool(config.get("tts_api_key")),
     }
+    for key in SECRET_CONFIG_FIELDS:
+        if key in payload:
+            payload[key] = ""
+    return payload

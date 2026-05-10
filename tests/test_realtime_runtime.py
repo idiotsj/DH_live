@@ -26,7 +26,12 @@ from voiceapi.runtime import build_health_status, build_runtime_status
 from voiceapi.runtime_state import shutdown_runtime_state
 from voiceapi.session_store import SessionRegistry
 from voiceapi.speech import SpeechService
-from voiceapi.user_config import apply_user_config_to_environment
+from voiceapi.user_config import (
+    apply_saved_user_config_to_environment,
+    apply_user_config_to_environment,
+    build_user_config_payload,
+    save_user_config,
+)
 
 
 def collect_stream_text(stream) -> str:
@@ -113,6 +118,45 @@ class RealtimeRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime["source"], "generic")
         self.assertEqual(runtime["base_url"], "https://generic.example/v1")
         self.assertEqual(runtime["model"], "gpt-5.3-codex-spark")
+
+    def test_partial_user_config_save_preserves_environment_credentials(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                **self.base_env,
+                "USER_CONFIG_PATH": str(Path(temp_dir) / "user_settings.json"),
+                "ZHIPU_API_KEY": "env-zhipu-key",
+                "TTS_API_KEY": "env-tts-key",
+            }
+            with patch.dict(os.environ, env, clear=False):
+                save_user_config({"public_base_url": "http://127.0.0.1:9999"})
+                applied = apply_saved_user_config_to_environment(force_reload=True)
+
+                self.assertEqual(os.environ["ZHIPU_API_KEY"], "env-zhipu-key")
+                self.assertEqual(os.environ["TTS_API_KEY"], "env-tts-key")
+                self.assertEqual(applied["zhipu_api_key"], "env-zhipu-key")
+                self.assertEqual(applied["tts_api_key"], "env-tts-key")
+
+    def test_user_config_payload_reflects_runtime_without_exposing_secrets(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            env = {
+                **self.base_env,
+                "USER_CONFIG_PATH": str(Path(temp_dir) / "user_settings.json"),
+                "LLM_PROVIDER": "generic",
+                "LLM_API_KEY": "generic-key",
+                "LLM_BASE_URL": "https://generic.example/v1",
+                "LLM_MODEL": "gpt-5.3-codex-spark",
+                "ZHIPU_TTS_API_KEY": "tts-key",
+            }
+            with patch.dict(os.environ, env, clear=False):
+                payload = build_user_config_payload("http://127.0.0.1:8888/")
+
+        self.assertEqual(payload["chat_provider"], "generic")
+        self.assertEqual(payload["chat_base_url"], "https://generic.example/v1")
+        self.assertEqual(payload["chat_model"], "gpt-5.3-codex-spark")
+        self.assertTrue(payload["chat_api_key_configured"])
+        self.assertEqual(payload["chat_api_key"], "")
+        self.assertTrue(payload["zhipu_tts_api_key_configured"])
+        self.assertEqual(payload["zhipu_tts_api_key"], "")
 
     def test_runtime_status_exposes_pipeline_and_hides_local_model_actions_in_cloud_mode(self):
         env = {
