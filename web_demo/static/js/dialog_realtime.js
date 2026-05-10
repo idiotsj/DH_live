@@ -9,13 +9,10 @@ let userConfigState = {};
 
 const USER_CONFIG_FIELD_IDS = {
     demo_llm_mode: "configDemoLlmMode",
-    llm_provider: "configLlmProvider",
-    zhipu_api_key: "configZhipuApiKey",
-    zhipu_base_url: "configZhipuBaseUrl",
-    zhipu_model: "configZhipuModel",
-    llm_api_key: "configLlmApiKey",
-    llm_base_url: "configLlmBaseUrl",
-    llm_model: "configLlmModel",
+    chat_provider: "configChatProvider",
+    chat_api_key: "configChatApiKey",
+    chat_base_url: "configChatBaseUrl",
+    chat_model: "configChatModel",
     cloud_asr_url: "configCloudAsrUrl",
     cloud_tts_url: "configCloudTtsUrl",
     zhipu_tts_api_key: "configZhipuTtsApiKey",
@@ -579,13 +576,15 @@ function collectUserConfigFromForm() {
 }
 
 function buildUserConfigSummary(config) {
-    const llmSummary = config.demo_llm_mode === "mock"
-        ? "当前固定为演示模式"
-        : config.zhipu_api_key_configured
-            ? `GLM 已配置，模型 ${config.zhipu_model || "未填写"}`
-            : config.llm_api_key_configured
-                ? `兼容对话接口已配置，模型 ${config.llm_model || "未填写"}`
-                : "当前还没有配置真实对话模型";
+    let llmSummary = "当前还没有配置真实对话模型";
+    if (config.demo_llm_mode === "mock") {
+        llmSummary = "当前固定为演示模式";
+    } else if (config.chat_api_key_configured) {
+        const providerLabel = config.chat_provider === "generic"
+            ? "OpenAI-compatible"
+            : "GLM";
+        llmSummary = `${providerLabel} 已配置，模型 ${config.chat_model || "未填写"}`;
+    }
     const voiceSummary = config.zhipu_tts_api_key_configured
         ? `GLM-TTS 已配置，模型 ${config.zhipu_tts_model || "glm-tts"}`
         : config.cloud_tts_url

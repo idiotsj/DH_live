@@ -26,6 +26,7 @@ from voiceapi.runtime import build_health_status, build_runtime_status
 from voiceapi.runtime_state import shutdown_runtime_state
 from voiceapi.session_store import SessionRegistry
 from voiceapi.speech import SpeechService
+from voiceapi.user_config import apply_user_config_to_environment
 
 
 def collect_stream_text(stream) -> str:
@@ -90,6 +91,28 @@ class RealtimeRuntimeTests(unittest.TestCase):
         self.assertEqual(runtime["source"], "generic")
         self.assertEqual(runtime["base_url"], "https://generic.example/v1")
         self.assertEqual(runtime["model"], "generic-model")
+
+    def test_unified_generic_user_config_maps_back_to_generic_runtime(self):
+        env = {
+            **self.base_env,
+            "ZHIPU_BASE_URL": "https://open.bigmodel.cn/api/paas/v4/",
+            "ZHIPU_MODEL": "glm-4-flash",
+        }
+        with patch.dict(os.environ, env, clear=False):
+            apply_user_config_to_environment(
+                {
+                    "demo_llm_mode": "provider",
+                    "chat_provider": "generic",
+                    "chat_api_key": "generic-key",
+                    "chat_base_url": "https://generic.example/v1",
+                    "chat_model": "gpt-5.3-codex-spark",
+                }
+            )
+            runtime = LLMService().resolve_runtime()
+
+        self.assertEqual(runtime["source"], "generic")
+        self.assertEqual(runtime["base_url"], "https://generic.example/v1")
+        self.assertEqual(runtime["model"], "gpt-5.3-codex-spark")
 
     def test_runtime_status_exposes_pipeline_and_hides_local_model_actions_in_cloud_mode(self):
         env = {

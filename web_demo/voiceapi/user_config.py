@@ -8,7 +8,7 @@ from typing import Optional
 
 
 DEFAULT_ZHIPU_BASE_URL = "https://open.bigmodel.cn/api/paas/v4/"
-DEFAULT_ZHIPU_MODEL = "glm-4-flash"
+DEFAULT_ZHIPU_MODEL = "glm-5"
 DEFAULT_ZHIPU_TTS_MODEL = "glm-tts"
 DEFAULT_DIALOG_API_PATH = "/eb_stream"
 DEFAULT_ASR_WS_PATH = "/asr?samplerate=16000"
@@ -18,6 +18,10 @@ USER_CONFIG_FIELDS = {
     "public_base_url": "",
     "dialog_api_url": "",
     "asr_ws_url": "",
+    "chat_provider": "zhipu",
+    "chat_api_key": "",
+    "chat_base_url": DEFAULT_ZHIPU_BASE_URL,
+    "chat_model": DEFAULT_ZHIPU_MODEL,
     "llm_provider": "auto",
     "demo_llm_mode": "auto",
     "zhipu_api_key": "",
@@ -85,7 +89,11 @@ def _sanitize_user_config(data: Optional[dict], *, fill_defaults: bool = True) -
         if key not in data:
             continue
         value = _normalize_string(data.get(key), default)
-        if key in {"llm_provider"}:
+        if key in {"chat_provider"}:
+            value = value.lower() or default
+            if value not in {"zhipu", "generic"}:
+                value = default
+        elif key in {"llm_provider"}:
             value = value.lower() or default
             if value not in {"auto", "zhipu", "generic"}:
                 value = default
@@ -109,6 +117,98 @@ def _read_user_config_from_disk() -> dict:
     return _sanitize_user_config(payload, fill_defaults=False)
 
 
+def _detect_chat_provider(config: dict) -> str:
+    if "chat_provider" in config:
+        explicit_provider = _normalize_string(config.get("chat_provider", "")).lower()
+    else:
+        explicit_provider = ""
+    if explicit_provider in {"zhipu", "generic"}:
+        return explicit_provider
+
+    legacy_provider = _normalize_string(config.get("llm_provider", "")).lower()
+    if legacy_provider in {"zhipu", "generic"}:
+        return legacy_provider
+
+    if any(
+        _normalize_string(config.get(key, ""))
+        for key in ("llm_api_key", "llm_base_url", "llm_model")
+    ) and not _normalize_string(config.get("zhipu_api_key", "")):
+        return "generic"
+
+    return "zhipu"
+
+
+def _hydrate_chat_fields(config: dict) -> dict:
+    raw_config = dict(config or {})
+    provider = _detect_chat_provider(raw_config)
+    hydrated = {
+        **USER_CONFIG_FIELDS,
+        **raw_config,
+    }
+    hydrated["chat_provider"] = provider
+
+    if provider == "generic":
+        hydrated["chat_api_key"] = (
+            _normalize_string(raw_config.get("chat_api_key", ""))
+            or _normalize_string(raw_config.get("llm_api_key", ""))
+        )
+        hydrated["chat_base_url"] = (
+            _normalize_string(raw_config.get("chat_base_url", ""))
+            or _normalize_string(raw_config.get("llm_base_url", ""))
+            or DEFAULT_ZHIPU_BASE_URL
+        )
+        hydrated["chat_model"] = (
+            _normalize_string(raw_config.get("chat_model", ""))
+            or _normalize_string(raw_config.get("llm_model", ""))
+            or DEFAULT_ZHIPU_MODEL
+        )
+    else:
+        hydrated["chat_api_key"] = (
+            _normalize_string(raw_config.get("chat_api_key", ""))
+            or _normalize_string(raw_config.get("zhipu_api_key", ""))
+        )
+        hydrated["chat_base_url"] = (
+            _normalize_string(raw_config.get("chat_base_url", ""))
+            or _normalize_string(raw_config.get("zhipu_base_url", ""))
+            or DEFAULT_ZHIPU_BASE_URL
+        )
+        hydrated["chat_model"] = (
+            _normalize_string(raw_config.get("chat_model", ""))
+            or _normalize_string(raw_config.get("zhipu_model", ""))
+            or DEFAULT_ZHIPU_MODEL
+        )
+
+    return hydrated
+
+
+def _materialize_legacy_llm_fields(config: dict) -> dict:
+    materialized = dict(config)
+    provider = _detect_chat_provider(materialized)
+    materialized["chat_provider"] = provider
+    materialized["llm_provider"] = provider
+
+    chat_api_key = _normalize_string(materialized.get("chat_api_key", ""))
+    chat_base_url = _normalize_string(materialized.get("chat_base_url", ""))
+    chat_model = _normalize_string(materialized.get("chat_model", ""))
+
+    if provider == "generic":
+        materialized["llm_api_key"] = chat_api_key
+        materialized["llm_base_url"] = chat_base_url
+        materialized["llm_model"] = chat_model
+        materialized["zhipu_api_key"] = ""
+        materialized["zhipu_base_url"] = DEFAULT_ZHIPU_BASE_URL
+        materialized["zhipu_model"] = DEFAULT_ZHIPU_MODEL
+    else:
+        materialized["zhipu_api_key"] = chat_api_key
+        materialized["zhipu_base_url"] = chat_base_url or DEFAULT_ZHIPU_BASE_URL
+        materialized["zhipu_model"] = chat_model or DEFAULT_ZHIPU_MODEL
+        materialized["llm_api_key"] = ""
+        materialized["llm_base_url"] = ""
+        materialized["llm_model"] = ""
+
+    return materialized
+
+
 def load_user_config_overrides(*, force_reload: bool = False) -> dict:
     global _CONFIG_CACHE, _CONFIG_MTIME
 
@@ -130,16 +230,15 @@ def load_user_config_overrides(*, force_reload: bool = False) -> dict:
 
 def load_user_config(*, force_reload: bool = False) -> dict:
     overrides = load_user_config_overrides(force_reload=force_reload)
-    return {
-        **USER_CONFIG_FIELDS,
-        **overrides,
-    }
+    return _hydrate_chat_fields(overrides)
 
 
 def save_user_config(data: dict) -> dict:
     global _CONFIG_CACHE, _CONFIG_MTIME
 
-    config = _sanitize_user_config(data, fill_defaults=True)
+    config = _sanitize_user_config(data, fill_defaults=False)
+    config = _hydrate_chat_fields(config)
+    config = _materialize_legacy_llm_fields(config)
     path = get_user_config_path()
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(config, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -154,7 +253,13 @@ def save_user_config(data: dict) -> dict:
 
 
 def apply_user_config_to_environment(config: Optional[dict] = None) -> dict:
-    effective_config = load_user_config() if config is None else _sanitize_user_config(config, fill_defaults=True)
+    effective_config = (
+        load_user_config()
+        if config is None
+        else _sanitize_user_config(config, fill_defaults=False)
+    )
+    effective_config = _hydrate_chat_fields(effective_config)
+    effective_config = _materialize_legacy_llm_fields(effective_config)
     for env_name, config_key in ENV_ALIAS_MAP.items():
         if config_key not in effective_config:
             continue
@@ -257,6 +362,7 @@ def build_user_config_payload(request_base_url: Optional[str] = None) -> dict:
         "dialog_api_url_effective": frontend_runtime["dialog_api_url"],
         "asr_ws_url_effective": frontend_runtime["asr_ws_url"],
         "public_base_url_effective": frontend_runtime["public_base_url"],
+        "chat_api_key_configured": bool(config.get("chat_api_key")),
         "zhipu_api_key_configured": bool(config.get("zhipu_api_key")),
         "llm_api_key_configured": bool(config.get("llm_api_key")),
         "zhipu_tts_api_key_configured": bool(config.get("zhipu_tts_api_key")),

@@ -96,9 +96,10 @@ class RealtimeApiTests(unittest.TestCase):
                 "/user/config",
                 json={
                     "demo_llm_mode": "provider",
-                    "llm_provider": "zhipu",
-                    "zhipu_api_key": "demo-key",
-                    "zhipu_model": "glm-5",
+                    "chat_provider": "zhipu",
+                    "chat_api_key": "demo-key",
+                    "chat_base_url": "https://open.bigmodel.cn/api/paas/v4/",
+                    "chat_model": "glm-5",
                     "zhipu_tts_api_key": "tts-key",
                     "zhipu_tts_model": "glm-tts",
                     "public_base_url": "http://127.0.0.1:9999",
@@ -108,9 +109,10 @@ class RealtimeApiTests(unittest.TestCase):
             )
             self.assertEqual(save_response.status_code, 200)
             saved_payload = save_response.json()
-            self.assertEqual(saved_payload["zhipu_model"], "glm-5")
+            self.assertEqual(saved_payload["chat_provider"], "zhipu")
+            self.assertEqual(saved_payload["chat_model"], "glm-5")
             self.assertEqual(saved_payload["public_base_url"], "http://127.0.0.1:9999")
-            self.assertTrue(saved_payload["zhipu_api_key_configured"])
+            self.assertTrue(saved_payload["chat_api_key_configured"])
             self.assertTrue(saved_payload["zhipu_tts_api_key_configured"])
             self.assertEqual(
                 saved_payload["dialog_api_url_effective"],
@@ -120,7 +122,8 @@ class RealtimeApiTests(unittest.TestCase):
             config_response = client.get("/user/config")
             self.assertEqual(config_response.status_code, 200)
             config_payload = config_response.json()
-            self.assertEqual(config_payload["zhipu_model"], "glm-5")
+            self.assertEqual(config_payload["chat_provider"], "zhipu")
+            self.assertEqual(config_payload["chat_model"], "glm-5")
             self.assertEqual(Path(config_payload["config_path"]).name, "user_settings.json")
 
             frontend_response = client.get("/frontend/config")
@@ -129,6 +132,32 @@ class RealtimeApiTests(unittest.TestCase):
             self.assertEqual(frontend_payload["public_base_url"], "http://127.0.0.1:9999")
             self.assertEqual(frontend_payload["dialog_api_url"], "http://127.0.0.1:9999/eb_stream")
             self.assertEqual(frontend_payload["asr_ws_url"], "ws://127.0.0.1:9999/asr?samplerate=16000")
+
+    def test_user_config_preserves_generic_chat_configuration(self):
+        with self.make_client() as client:
+            save_response = client.post(
+                "/user/config",
+                json={
+                    "demo_llm_mode": "provider",
+                    "chat_provider": "generic",
+                    "chat_api_key": "generic-key",
+                    "chat_base_url": "https://generic.example/v1",
+                    "chat_model": "gpt-5.3-codex-spark",
+                },
+            )
+            self.assertEqual(save_response.status_code, 200)
+            saved_payload = save_response.json()
+            self.assertEqual(saved_payload["chat_provider"], "generic")
+            self.assertEqual(saved_payload["chat_base_url"], "https://generic.example/v1")
+            self.assertEqual(saved_payload["chat_model"], "gpt-5.3-codex-spark")
+            self.assertTrue(saved_payload["chat_api_key_configured"])
+
+            config_response = client.get("/user/config")
+            self.assertEqual(config_response.status_code, 200)
+            config_payload = config_response.json()
+            self.assertEqual(config_payload["chat_provider"], "generic")
+            self.assertEqual(config_payload["chat_base_url"], "https://generic.example/v1")
+            self.assertEqual(config_payload["chat_model"], "gpt-5.3-codex-spark")
 
     def test_session_memory_and_reset_roundtrip(self):
         with self.make_client() as client:

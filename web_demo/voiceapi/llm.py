@@ -16,7 +16,7 @@ except ImportError:
     from runtime_state import record_runtime_error, record_runtime_event, record_runtime_warning
 
 DEFAULT_ZHIPU_BASE_URL = "https://open.bigmodel.cn/api/paas/v4/"
-DEFAULT_ZHIPU_MODEL = "glm-4-flash"
+DEFAULT_ZHIPU_MODEL = "glm-5"
 DEFAULT_GENERIC_MODEL = "gpt-4o-mini"
 DEFAULT_EMBEDDING_MODEL = "embedding-3"
 DEFAULT_BROWSER_USER_AGENT = (

@@ -1686,8 +1686,8 @@
                 <div class="secondary-group-body">
                     <section class="config-panel collapsed-card">
                         <div class="config-section">
-                            <strong>GLM 对话配置</strong>
-                            <p>常规演示通常只需要填好 GLM API Key、Base URL 和模型名。没有真实 key 时，也可以直接切到演示模式。</p>
+                            <strong>对话模型配置</strong>
+                            <p>这组配置默认按 GLM 填写。如果你要换成 OpenAI-compatible 服务，直接把接口类型切到兼容模式，再改同一组 API Key、Base URL 和模型名即可。</p>
                             <div class="control-grid">
                                 <div class="control-field">
                                     <label for="configDemoLlmMode">运行模式</label>
@@ -1698,43 +1698,23 @@
                                     </select>
                                 </div>
                                 <div class="control-field">
-                                    <label for="configLlmProvider">对话来源</label>
-                                    <select id="configLlmProvider">
-                                        <option value="auto">自动选择</option>
-                                        <option value="zhipu">优先智谱 GLM</option>
-                                        <option value="generic">优先兼容接口</option>
+                                    <label for="configChatProvider">接口类型</label>
+                                    <select id="configChatProvider">
+                                        <option value="zhipu">GLM（默认）</option>
+                                        <option value="generic">OpenAI-compatible</option>
                                     </select>
                                 </div>
                                 <div class="control-field full">
-                                    <label for="configZhipuApiKey">GLM API Key</label>
-                                    <input id="configZhipuApiKey" type="password" placeholder="例如：sk-xxxx">
+                                    <label for="configChatApiKey">对话 API Key</label>
+                                    <input id="configChatApiKey" type="password" placeholder="例如：sk-xxxx">
                                 </div>
                                 <div class="control-field">
-                                    <label for="configZhipuBaseUrl">GLM Base URL</label>
-                                    <input id="configZhipuBaseUrl" type="text" placeholder="https://open.bigmodel.cn/api/paas/v4/">
+                                    <label for="configChatBaseUrl">对话 Base URL</label>
+                                    <input id="configChatBaseUrl" type="text" placeholder="默认是 https://open.bigmodel.cn/api/paas/v4/">
                                 </div>
                                 <div class="control-field">
-                                    <label for="configZhipuModel">GLM 模型名</label>
-                                    <input id="configZhipuModel" type="text" placeholder="glm-5">
-                                </div>
-                            </div>
-                        </div>
-
-                        <div class="config-section">
-                            <strong>兼容对话接口（可选）</strong>
-                            <p>如果你要切到 OpenAI-compatible 服务，可以在这里补齐兼容接口的 key、地址和模型名。</p>
-                            <div class="control-grid">
-                                <div class="control-field full">
-                                    <label for="configLlmApiKey">兼容接口 API Key</label>
-                                    <input id="configLlmApiKey" type="password" placeholder="例如：sk-xxxx">
-                                </div>
-                                <div class="control-field">
-                                    <label for="configLlmBaseUrl">兼容接口 Base URL</label>
-                                    <input id="configLlmBaseUrl" type="text" placeholder="https://your-provider.example/v1">
-                                </div>
-                                <div class="control-field">
-                                    <label for="configLlmModel">兼容接口模型名</label>
-                                    <input id="configLlmModel" type="text" placeholder="gpt-5.3-codex-spark">
+                                    <label for="configChatModel">对话模型名</label>
+                                    <input id="configChatModel" type="text" placeholder="例如：glm-5">
                                 </div>
                             </div>
                         </div>

@@ -1,161 +1,171 @@
-
-
 <div align="center">
-<img src="preview/web.jpg" width="240" />
+  <img src="preview/web.jpg" width="240" alt="AI 数字人助教预览" />
 
-# DH_live (mini)
+# AI 数字人助教
 
-> 网页 · 实时 · 移动端 · 全网最小
+基于 `DH_live` 持续改造的单机实时数字人助教系统  
+面向 `Windows CPU` 演示、试点和比赛展示
 
 [中文版](README.md) | [English](README_en.md)
-
-在线应用：[matesx.com](matesx.com)
 </div>
 
-Notes：目前项目主要维护DH_live_mini, 目前最快的2D视频数字人方案，没有之一，项目含有网页推理的案例，不依赖任何GPU，可在任何手机设备实时运行。
+## 项目简介
 
-我们已开源超轻量级多端数字人对话引擎[MatesX](https://github.com/kleinlee/MatesX)。是DH_live进化版本。记忆 · 表情 · 动作 · 多端 · 轻量, 适配 Windows/macOS/iOS/Android/小程序
-<div align="center">
-<img src="preview/matesx.jpg" width="360" />
-</div>
-DHLive_mini手机浏览器直接推理演示 [bilibili video](https://www.bilibili.com/video/BV1UgFFeKEpp)
+这是一个以“**能真实演示、能单机运行、能持续迭代**”为目标的 AI 数字人助教项目。当前版本保留了数字人渲染和 iframe 页面结构，在此基础上补齐了：
 
-# 新闻
-- 2025-01-26 最小化简化网页资源包，gzip资源小于2MB。简化视频数据，数据大小减半
-- 2025-02-09 增加ASR入口、增加一键切换形象。
-- 2025-02-27 优化渲染、去除参照视频，目前只需要一段视频即可生成。
-- 2025-03-11 增加DH_live_mini的CPU支持。
-- 2025-04-09 增加对IOS17以上的长视频支持。
-- 2025-04-25 增加完整的实时对话服务，包含vad-asr-llm-tts-数字人全流程，请见web_demo/server_realtime.py。
-- 2025-09-23 超轻量级多端数字人对话引擎[MatesX](https://github.com/kleinlee/MatesX)已开源。是DH_live进化版本。记忆 · 表情 · 动作 · 多端 · 轻量, 适配 Windows/macOS/iOS/Android/小程序
+- `GLM / OpenAI-compatible` 对话接入
+- `mock / provider / fallback` 三种 LLM 运行模式
+- 本地优先、云可回退的 `ASR / TTS`
+- 多轮会话记忆、角色模式、课堂模式
+- 教材上传、基础检索与引用展示
+- 运行检查、健康检查、日志与延迟指标
+- 前端折叠式配置面板，可直接修改模型和接口配置
 
-## 数字人方案对比
+当前项目最适合的使用方式是：
 
-| 方案名称 | 单帧算力（Mflops） | 使用方式 | 脸部分辨率 | 适用设备 |
-|------------------------------|-------------------|------------|------------|------------------------------------|
-| Ultralight-Digital-Human（mobile） | 1100 | 单人训练 | 160 | 中高端手机APP |
-| DH_live_mini | 39 | 无须训练 | 128 | 所有设备，网页&APP&小程序 |
-| DH_live | 55046 | 无须训练 | 256 | 30系以上显卡 |
-| duix.ai | 1200 | 单人训练 | 160 | 中高端手机APP |
+- 本机 `localhost` 演示
+- Windows 单机试点交付
+- 比赛作品展示
+- 后续作为重构版正式产品的原型基线
 
+## 当前效果
 
-### 主要特性
-- **最低算力**: 推理一帧的算力39 Mflops，有多小？小于手机端大部分的人脸检测算法。
-- **最小存储**：整个网页资源可以压缩到3MB！
-- **无须训练**: 开箱即用，无需复杂的训练过程。
+当前可展示的完整闭环包括：
 
-### 平台支持
-- **windows**: 支持视频数据处理、离线视频合成、网页服务器。
-- **linux&macOS**：支持视频数据处理、搭建网页服务器，不支持离线视频合成。
-- **网页&小程序**：支持客户端直接打开（可搜索小程序"MatesX数字生命"，功能和网页版完全一致）。
-- **App**：webview方式调用网页或重构原生应用。
+- 文字提问 -> LLM 流式回答 -> TTS 播报 -> 数字人口型联动
+- 语音提问 -> ASR -> LLM -> TTS -> 数字人讲解
+- 会话记忆与清空上下文
+- 助教模式切换：`通用 / 数学 / 英语 / 编程`
+- 教材增强开关、资料上传与引用来源
+- 运行状态解释：本地全链路、云回退、静音播报、文字模式
 
-| 平台 | Windows | Linux/macOS |
-|---------------|---------------|-------------|
-| 原始视频处理&网页资源准备 | ✅ | ✅ |
-| 离线视频合成 | ✅ | ❌ |
-| 构建网页服务器 | ✅ | ✅ |
-| 实时对话 | ✅ | ✅ |
+## 快速开始
 
-## 模型文件
-所有模型文件已移至 [百度网盘](https://pan.baidu.com/s/1jH3WrIAfwI3U5awtnt9KPQ?pwd=ynd7)
-[GoogleDrive](https://drive.google.com/drive/folders/1az5WEWOFmh0_yrF3I9DEyctMyjPolo8V?usp=sharing)
+### 1. 安装依赖
 
-
-## 简易使用 (Gradio)
-第一次使用或想获取完整流程请运行此Gradio。
 ```bash
-python app.py
-```
-
-## 使用方法
-
-### 创建环境
-首先，导航到 `checkpoint` 目录并解压模型文件：
-```bash
-conda create -n dh_live python=3.11
-conda activate dh_live
-pip install torch --index-url https://download.pytorch.org/whl/cu124
 pip install -r requirements.txt
-cd checkpoint
 ```
-注意如果没有GPU可以安装CPU版本的pytorch
 
-下载并解压模型文件。
-### 准备视频
-```bash
-python data_preparation_mini.py video_data/000002/video.mp4 video_data/000002
-python data_preparation_web.py video_data/000002
-```
-处理后的视频信息将存储在 ./video_data 目录中。
-### 使用音频文件运行 ( linux and MacOS not supported!!! )
-语音文件必须是单通道16K Hz的wav文件格式。
-```bash
-python demo_mini.py video_data/000002/assets video_data/audio0.wav 1.mp4
-```
-### 网页演示
-请将新形象包中的assets文件(譬如video_data/000002/assets)替换 assets 文件夹中的对应文件
-```bash
-python web_demo/server.py
-```
-可以打开 localhost:8888/static/MiniLive.html。
+如果你准备使用教材上传里的 `pdf` 能力，也请确保已经安装相应依赖。
 
-### 实时对话 Beta
-如果要体验当前这版带运行检查、语音降级和 GLM-ready 配置的实时助教页面，推荐先跑检查脚本：
+### 2. 启动前检查
+
+推荐先运行：
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\check_realtime_runtime.ps1
 ```
 
-然后启动实时服务：
+它会检查：
+
+- 本地模型目录
+- LLM 配置
+- 云 ASR / TTS 回退
+- 当前可进入的运行模式
+- 阻塞项与建议操作
+
+### 3. 启动实时演示
+
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
 ```
 
-打开 localhost:8888/static/MiniLive_RealTime.html。
+打开：
 
-如果你要直接整理成 Windows 单机试点包，推荐按这个顺序执行：
-```powershell
-powershell -ExecutionPolicy Bypass -File .\scripts\install_realtime_runtime.ps1
-powershell -ExecutionPolicy Bypass -File .\scripts\check_realtime_runtime.ps1 -EnvFile .\.env.example
-powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1 -EnvFile .\.env.example
-powershell -ExecutionPolicy Bypass -File .\scripts\package_realtime_bundle.ps1 -DestinationRoot .\dist
+```text
+http://localhost:8888/static/MiniLive_RealTime.html
 ```
 
-试点交付文档已经整理到 `docs/`：
-- `docs/realtime_trial_install.md`：安装与依赖准备
-- `docs/realtime_trial_runtime.md`：运行检查、模式解释与日志说明
-- `docs/realtime_trial_acceptance.md`：现场验收脚本
+## 前端配置方式
 
-`.env.example` 已包含单机试点默认项，例如 `DB_PATH`、`RUNTIME_LOG_DIR`、`MODELS_ROOT`、`ZHIPU_*`、`CLOUD_*`，以及前端连接后端所需的 `PUBLIC_BASE_URL / DIALOG_API_URL / ASR_WS_URL`，可以直接复制一份作为本机配置模板。
+当前版本已经支持**在前端左栏直接改配置**，不必手改 JS。
 
-默认本地语音模型目录结构为：
+在页面左栏的“连接与模型配置”中，可以直接设置：
+
+- `GLM API Key / Base URL / Model`
+- 兼容 `OpenAI-compatible` 对话接口
+- `GLM-TTS / 云 ASR / 云 TTS`
+- 浏览器连接地址 `PUBLIC_BASE_URL / DIALOG_API_URL / ASR_WS_URL`
+
+保存后：
+
+- 配置会写入本机 `user_settings.json`
+- 当前服务会优先读取这份配置
+- 不会修改系统级环境变量
+- 运行状态区会立即刷新
+
+## 推荐演示路线
+
+建议录视频或现场演示时按这个顺序：
+
+1. 打开页面，展示数字人主界面和运行状态
+2. 用数学模式提一个问题
+3. 追问“我刚才问了什么”展示记忆
+4. 切到英语或编程模式展示风格变化
+5. 上传一份教材，打开教材增强再问一次
+6. 如果本地语音不可用，展示页面如何自动解释并回退到文字模式
+
+## 目录说明
+
+```text
+DH_live/
+├── app.py
+├── scripts/                    # 安装、检查、启动、打包脚本
+├── docs/                       # 试点安装、运行、验收文档
+├── web_demo/
+│   ├── server.py               # 原始简易网页服务
+│   ├── server_realtime.py      # 当前主实时入口
+│   ├── static/                 # 页面、样式、脚本、数字人资源
+│   ├── voiceapi/               # llm / speech / runtime / session / kb
+│   └── README.md               # 实时页面与运行说明
+├── tests/                      # 接口与运行时回归测试
+├── .env.example                # 单机配置模板
+└── README.md
+```
+
+## 运行模式说明
+
+系统会根据当前依赖与配置自动进入以下模式之一：
+
+- `完整语音`：本地 ASR + 本地 TTS 均可用
+- `语音讲解`：部分链路使用云回退
+- `语音输入`：仅 ASR 可用，回答以文字为主
+- `文本讲解`：仅 TTS 可用，建议文字提问
+- `文本问答`：语音链路不可用时的安全降级模式
+
+## 试点交付相关文档
+
+`docs/` 目录已整理好单机试点所需材料：
+
+- `docs/realtime_trial_install.md`
+- `docs/realtime_trial_runtime.md`
+- `docs/realtime_trial_acceptance.md`
+- `docs/competition_submission.md`
+
+## 开发与回归
+
+常用检查命令：
+
 ```bash
-models/
-├── sherpa-onnx-streaming-zipformer-bilingual-zh-en-2023-02-20/
-└── sherpa-onnx-vits-zh-ll/
+python -m pytest tests/test_realtime_runtime.py tests/test_realtime_api.py -q
+python web_demo/server_realtime.py --check
 ```
 
-如果想体验最佳的流式对话效果，请认真阅读 [web_demo/README.md](https://github.com/kleinlee/DH_live/blob/main/web_demo/README.md),内含完整的可商用工程。
-## 授权
-网页部分的商业应用涉及形象授权（去除logo）：访问[授权说明] (www.matesx.com/authorized.html)
+## 引用与说明
 
-上传你生成的combined_data.json.gz, 授权后下载得到新的combined_data.json.gz，覆盖原文件即可去除logo。
-## 在线应用
-访问[matesx网页程序](https://www.matesx.com)， 或小程序请搜索"MatesX数字生命"
+本仓库是在原始开源项目 `DH_live` 基础上继续改造和工程化推进的版本，仓库内保留了原项目的部分渲染结构、资源组织方式和相关实现思路。
 
-## 算法构架图
-<div align="center">
-<img src="preview/AlgorithmArchitecture.png" width="480" />
-</div>
+引用与致谢：
 
-## 许可证
-MIT License
+- 原项目：[`kleinlee/DH_live`](https://github.com/kleinlee/DH_live)
+- 语音能力依赖：[`k2-fsa/sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx)
+- Web 服务与接口：`FastAPI`
+- OpenAI-compatible SDK：`openai`
 
-## 联系
-<center>
+如果你计划继续对外分发、商用或二次发布，请自行核对上述项目及其依赖的许可证、素材授权和使用边界。
 
-| 加我微信群交流                                                   | QQ群聊 |
-|-----------------------------------------------------------|-----------------------------------------------------------|
-| <img src="preview/wechat.jpg" width="480" alt="MatesX 官方微信"/> | <img src="preview/qq.jpg" width="480" alt="MatesX 官方QQ"/> |
+## License
 
-</center>
+本仓库当前沿用 `MIT License`。  
+第三方组件、模型、素材与上游项目请分别遵守其各自许可证与使用说明。
