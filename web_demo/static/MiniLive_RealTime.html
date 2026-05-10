@@ -4,6 +4,9 @@
         <meta charset="utf-8">
         <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
         <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0"/>
+        <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
+        <meta http-equiv="Pragma" content="no-cache">
+        <meta http-equiv="Expires" content="0">
         <link rel="icon" href="common/favicon.ico" type="image/x-icon">
         <title>AI 数字人助教</title>
         <style>
@@ -20,10 +23,7 @@
             }
 
             body {
-                display: flex;
-                flex-direction: column;
-                align-items: center;
-                justify-content: center;
+                display: block;
                 height: 100vh;
                 margin: 0;
                 overflow: hidden;
@@ -39,12 +39,22 @@
                 box-shadow: 0 18px 30px rgba(24, 16, 10, 0.18);
             }
 
-            #avatarStage {
+            .layout-shell {
                 position: absolute;
-                right: 22px;
-                bottom: 22px;
-                width: min(26vw, 400px);
-                height: min(72vh, 760px);
+                inset: 18px;
+                display: grid;
+                grid-template-columns: 380px minmax(340px, 0.92fr) minmax(420px, 1.08fr);
+                gap: 18px;
+                align-items: stretch;
+            }
+
+            #avatarStage {
+                position: relative;
+                right: auto;
+                top: auto;
+                bottom: auto;
+                width: 100%;
+                height: 100%;
                 z-index: 4;
                 pointer-events: none;
             }
@@ -194,7 +204,7 @@
 
             .avatar-stage-copy h2 {
                 margin: 0;
-                font-size: clamp(20px, 1.8vw, 28px);
+                font-size: clamp(16px, 1.3vw, 21px);
                 line-height: 1.08;
                 letter-spacing: -0.03em;
                 color: #2d1f13;
@@ -203,16 +213,16 @@
 
             .avatar-stage-copy p {
                 margin: 0;
-                font-size: 12px;
-                line-height: 1.55;
+                font-size: 10px;
+                line-height: 1.45;
                 color: rgba(67, 46, 24, 0.78);
                 text-wrap: pretty;
             }
 
             .avatar-status-card {
                 min-width: 0;
-                padding: 12px 14px;
-                border-radius: 18px;
+                padding: 10px 12px;
+                border-radius: 16px;
                 background: rgba(255, 253, 249, 0.76);
                 border: 1px solid rgba(111, 80, 50, 0.12);
                 box-shadow: 0 16px 28px rgba(64, 43, 19, 0.08);
@@ -231,15 +241,15 @@
             .avatar-status-card strong {
                 display: block;
                 margin-top: 6px;
-                font-size: 16px;
+                font-size: 14px;
                 line-height: 1.2;
                 color: #2d1f13;
             }
 
             .avatar-status-card p {
                 margin: 6px 0 0;
-                font-size: 11px;
-                line-height: 1.5;
+                font-size: 10px;
+                line-height: 1.35;
                 color: #755b45;
             }
 
@@ -247,19 +257,19 @@
                 position: absolute;
                 left: 18px;
                 right: 18px;
-                bottom: 18px;
+                bottom: 14px;
                 z-index: 2;
                 display: flex;
                 flex-direction: column;
                 align-items: stretch;
                 justify-content: flex-end;
-                gap: 10px;
+                gap: 8px;
             }
 
             .avatar-role-card,
             .avatar-runtime-pill {
-                padding: 12px 14px;
-                border-radius: 16px;
+                padding: 9px 11px;
+                border-radius: 14px;
                 background: rgba(255, 252, 248, 0.76);
                 border: 1px solid rgba(111, 80, 50, 0.12);
                 box-shadow: 0 16px 28px rgba(64, 43, 19, 0.08);
@@ -283,16 +293,16 @@
             .avatar-role-card strong,
             .avatar-runtime-pill strong {
                 display: block;
-                margin-top: 6px;
-                font-size: 15px;
+                margin-top: 4px;
+                font-size: 13px;
                 line-height: 1.25;
                 color: #2d1f13;
             }
 
             .avatar-role-card p {
-                margin: 6px 0 0;
-                font-size: 11px;
-                line-height: 1.5;
+                margin: 4px 0 0;
+                font-size: 10px;
+                line-height: 1.35;
                 color: #755b45;
             }
 
@@ -304,12 +314,12 @@
             .avatar-speech-bars {
                 position: absolute;
                 left: 50%;
-                bottom: 108px;
+                bottom: 74px;
                 z-index: 2;
                 display: flex;
                 align-items: flex-end;
-                gap: 7px;
-                padding: 10px 14px;
+                gap: 5px;
+                padding: 8px 10px;
                 border-radius: 999px;
                 background: rgba(255, 252, 248, 0.58);
                 border: 1px solid rgba(111, 80, 50, 0.1);
@@ -320,8 +330,8 @@
             }
 
             .avatar-speech-bars span {
-                width: 7px;
-                height: 16px;
+                width: 5px;
+                height: 12px;
                 border-radius: 999px;
                 background: linear-gradient(180deg, rgba(223, 154, 72, 0.96) 0%, rgba(93, 188, 120, 0.96) 100%);
                 transform-origin: center bottom;
@@ -407,19 +417,21 @@
             }
 
             #screen2 {
-                position: absolute;
-                top: 20px;
-                left: 340px;
-                right: 34px;
-                bottom: 20px;
-                width: calc(100vw - 374px);
-                height: calc(100vh - 40px);
-                min-width: 640px;
-                min-height: 560px;
+                position: relative;
+                top: auto;
+                left: auto;
+                right: auto;
+                bottom: auto;
+                width: 100%;
+                height: 100%;
+                min-width: 0;
+                min-height: 0;
                 display: block;
                 border: none;
                 z-index: 2;
                 background: transparent;
+                border-radius: 30px;
+                overflow: hidden;
             }
 
             #startMessage {
@@ -436,12 +448,13 @@
             }
 
             #controlPanel {
-                position: absolute;
-                top: 18px;
-                left: 18px;
+                position: relative;
+                top: auto;
+                left: auto;
                 z-index: 8;
-                width: min(308px, calc(100vw - 36px));
-                max-height: calc(100vh - 36px);
+                width: 100%;
+                max-height: none;
+                min-height: 0;
                 padding: 18px;
                 box-sizing: border-box;
                 border-radius: 26px;
@@ -451,6 +464,85 @@
                 backdrop-filter: blur(18px);
                 overflow-y: auto;
                 overscroll-behavior: contain;
+            }
+
+            .left-rail {
+                min-width: 0;
+                min-height: 0;
+                display: flex;
+                flex-direction: column;
+                gap: 14px;
+            }
+
+            .stage-column,
+            .dialog-column {
+                min-width: 0;
+                min-height: 0;
+                position: relative;
+            }
+
+            .stage-column {
+                padding: 10px;
+                border-radius: 30px;
+                background: linear-gradient(180deg, rgba(255, 255, 255, 0.5) 0%, rgba(255, 248, 240, 0.18) 100%);
+                border: 1px solid rgba(255, 255, 255, 0.44);
+                box-shadow: 0 24px 44px rgba(66, 45, 20, 0.12);
+                backdrop-filter: blur(10px);
+            }
+
+            .dialog-column {
+                border-radius: 30px;
+                overflow: hidden;
+                background: rgba(255, 255, 255, 0.22);
+                border: 1px solid rgba(255, 255, 255, 0.42);
+                box-shadow: 0 24px 44px rgba(66, 45, 20, 0.1);
+                backdrop-filter: blur(8px);
+            }
+
+            .hero-inline-card {
+                padding: 18px 18px 16px;
+                border-radius: 24px;
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.92) 0%, rgba(255, 245, 235, 0.84) 100%);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                box-shadow: 0 18px 30px rgba(66, 45, 20, 0.1);
+            }
+
+            .hero-inline-overline {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 7px 12px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.82);
+                border: 1px solid rgba(197, 102, 50, 0.16);
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: #76543a;
+            }
+
+            .hero-inline-overline::before {
+                content: "";
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #c56632;
+                box-shadow: 0 0 0 6px rgba(197, 102, 50, 0.14);
+            }
+
+            .hero-inline-card h2 {
+                margin: 14px 0 0;
+                font-size: 24px;
+                line-height: 1.18;
+                letter-spacing: -0.02em;
+            }
+
+            .hero-inline-card p {
+                margin: 10px 0 0;
+                font-size: 13px;
+                color: var(--text-muted);
+                line-height: 1.6;
             }
 
             #controlPanel::-webkit-scrollbar {
@@ -1296,12 +1388,19 @@
             }
 
             @media (max-width: 768px) {
+                .layout-shell {
+                    inset: 12px;
+                    grid-template-columns: 1fr;
+                    grid-template-rows: auto auto minmax(0, 1fr);
+                    gap: 12px;
+                }
+
+                .left-rail {
+                    gap: 12px;
+                }
+
                 #avatarStage {
-                    top: auto;
-                    right: 12px;
-                    left: 12px;
-                    bottom: 12px;
-                    width: auto;
+                    width: 100%;
                     height: min(48vh, 420px);
                 }
 
@@ -1350,22 +1449,14 @@
                 }
 
                 #controlPanel {
-                    width: calc(100vw - 24px);
-                    max-height: calc(100vh - 24px);
-                    top: 12px;
-                    left: 12px;
+                    width: 100%;
+                    max-height: none;
                     padding: 14px;
                 }
 
                 #screen2 {
-                    top: 12px;
-                    left: 12px;
-                    right: 12px;
-                    bottom: min(48vh, 420px);
-                    width: calc(100vw - 24px);
-                    height: calc(100vh - min(48vh, 420px) - 24px);
-                    min-width: 0;
-                    min-height: 0;
+                    width: 100%;
+                    height: min(54vh, 520px);
                 }
 
                 .control-grid,
@@ -1401,23 +1492,19 @@
             }
 
             @media (max-width: 1320px) {
+                .layout-shell {
+                    grid-template-columns: 360px minmax(300px, 0.86fr) minmax(380px, 1.14fr);
+                    gap: 16px;
+                }
+
                 #avatarStage {
-                    right: 16px;
-                    left: auto;
-                    bottom: 16px;
-                    width: min(30vw, 360px);
-                    height: min(66vh, 680px);
+                    width: 100%;
+                    height: 100%;
                 }
 
                 #screen2 {
-                    top: 18px;
-                    left: 332px;
-                    right: 24px;
-                    bottom: 18px;
-                    width: calc(100vw - 356px);
-                    height: calc(100vh - 36px);
-                    min-width: 560px;
-                    min-height: 520px;
+                    width: 100%;
+                    height: 100%;
                 }
 
                 #avatarStage::before {
@@ -1448,16 +1535,24 @@
         </style>
     </head>
     <body>
-        <aside id="controlPanel">
-            <div class="panel-title">
-                <div>
-                    <h1>AI 数字人助教</h1>
-                    <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现</p>
-                </div>
-                <div id="assistantStatusPill" class="status-pill status-idle">待命</div>
-            </div>
+        <div class="layout-shell">
+            <div class="left-rail">
+                <section class="hero-inline-card">
+                    <div class="hero-inline-overline">Live Teaching Console</div>
+                    <h2>欢迎使用 AI 数字人助教</h2>
+                    <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现。左侧负责配置与诊断，中间是数字人讲解席，右侧用于连续对话与追问。</p>
+                </section>
 
-            <div class="control-grid">
+                <aside id="controlPanel">
+                    <div class="panel-title">
+                        <div>
+                            <h1>AI 数字人助教</h1>
+                            <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现</p>
+                        </div>
+                        <div id="assistantStatusPill" class="status-pill status-idle">待命</div>
+                    </div>
+
+                    <div class="control-grid">
                 <div class="control-field">
                     <label for="characterDropdown">数字人形象</label>
                     <select id="characterDropdown">
@@ -1677,13 +1772,11 @@
             <div id="demoHint">
                 建议体验：先讲一道题，再连续追问，最后切换学科或打开教材增强继续讲解。
             </div>
-        </aside>
+                </aside>
+            </div>
 
-        <figure style="overflow:visible;" id="loadingSpinner">
-            <strong>正在加载数字人讲解席，请稍候...</strong>
-        </figure>
-        <canvas id="canvasEl"></canvas>
-        <div id="avatarStage">
+            <div class="stage-column">
+                <div id="avatarStage">
             <div class="avatar-shell"></div>
             <div class="avatar-stage-copy">
                 <div class="avatar-copy-main">
@@ -1717,14 +1810,23 @@
                     <strong id="avatarRuntimeMode">检测中</strong>
                 </div>
             </div>
+                </div>
+            </div>
+            <div class="dialog-column">
+                <iframe id="screen2" src="dialog_RealTime.html?v=demo-layout-20260510-1" frameborder="0"></iframe>
+            </div>
         </div>
+
+        <figure style="overflow:visible;" id="loadingSpinner">
+            <strong>正在加载数字人讲解席，请稍候...</strong>
+        </figure>
+        <canvas id="canvasEl"></canvas>
         <canvas id="canvas_gl" width="128" height="128"></canvas>
         <div id="screen"></div>
-        <iframe id="screen2" src="dialog_RealTime.html" frameborder="0"></iframe>
-        <script src="js/pako.min.js"></script>
-        <script src="js/mp4box.all.min.js"></script>
-        <script src="js/DHLiveMini.js"></script>
-        <script src="js/MiniMateLoader.js"></script>
-        <script src="js/MiniLive2.js"></script>
+        <script src="js/pako.min.js?v=demo-layout-20260510-1"></script>
+        <script src="js/mp4box.all.min.js?v=demo-layout-20260510-1"></script>
+        <script src="js/DHLiveMini.js?v=demo-layout-20260510-1"></script>
+        <script src="js/MiniMateLoader.js?v=demo-layout-20260510-1"></script>
+        <script src="js/MiniLive2.js?v=demo-layout-20260510-1"></script>
     </body>
 </html>

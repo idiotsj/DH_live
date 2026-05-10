@@ -230,8 +230,6 @@ const sendButton = document.getElementById("send-button");
 const textInput = document.getElementById("text-input");
 const voiceInputArea = document.getElementById("voice-input-area");
 const voiceInputText = voiceInputArea.querySelector("span");
-const sessionBadge = document.getElementById("sessionBadge");
-const runtimeHint = document.getElementById("runtimeHint");
 let parentLayoutObserver = null;
 let parentLayoutSyncBound = false;
 
@@ -262,42 +260,7 @@ function applyLayoutInsets(leftInset, topInset, rightInset = 0) {
 }
 
 function syncParentLayoutInsets() {
-    const panel = getParentElement("controlPanel");
-    const hasParentPanel = Boolean(panel && panel.ownerDocument !== document);
-
-    if (!hasParentPanel) {
-        applyLayoutInsets(0, 0, 0);
-        return;
-    }
-
-    try {
-        const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
-        const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
-        const gap = viewportWidth <= 768 ? 12 : 24;
-        const frameRect = window.frameElement && typeof window.frameElement.getBoundingClientRect === "function"
-            ? window.frameElement.getBoundingClientRect()
-            : null;
-        const frameLeft = frameRect ? frameRect.left : 0;
-        const frameRight = frameRect ? frameRect.right : viewportWidth;
-        const frameTop = frameRect ? frameRect.top : 0;
-        const frameBottom = frameRect ? frameRect.bottom : viewportHeight;
-        let leftInset = 0;
-
-        if (hasParentPanel) {
-            const rect = panel.getBoundingClientRect();
-            const horizontalOverlap = Math.min(frameRight, rect.right) - Math.max(frameLeft, rect.left);
-            const reserveLeftLane = horizontalOverlap > 0
-                && rect.bottom > frameTop
-                && rect.top < frameBottom;
-            if (reserveLeftLane) {
-                leftInset = Math.max(0, Math.min(viewportWidth * 0.08, horizontalOverlap + gap));
-            }
-        }
-
-        applyLayoutInsets(leftInset, 0, 0);
-    } catch (error) {
-        applyLayoutInsets(0, 0, 0);
-    }
+    applyLayoutInsets(0, 0, 0);
 }
 
 function bindParentLayoutSync() {
@@ -507,14 +470,16 @@ function setDigitalHumanPlaybackState(active, durationMs = 0) {
 }
 
 function updateSessionBadge(text) {
-    if (sessionBadge) {
-        sessionBadge.textContent = text;
+    const parentWindow = getParentWindow();
+    if (parentWindow) {
+        parentWindow.__dhSessionBadgeText = text;
     }
 }
 
 function updateRuntimeHint(text) {
-    if (runtimeHint) {
-        runtimeHint.textContent = text;
+    const parentWindow = getParentWindow();
+    if (parentWindow) {
+        parentWindow.__dhRuntimeHintText = text;
     }
 }
 
