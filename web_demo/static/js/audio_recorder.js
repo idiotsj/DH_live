@@ -2,15 +2,15 @@ const workletCode = `
 class PCMProcessor extends AudioWorkletProcessor {
   constructor() {
     super();
+    this.isStopped = false;
     this.port.onmessage = (event) => {
       if (event.data === 'stop') {
-        this.port.postMessage('prepare to stop');
         this.isStopped = true;
-        if (this.buffer.length > 0 && this.buffer.length > this.targetSampleCount) {
+        if (this.buffer.length > 0) {
           this.port.postMessage(new Int16Array(this.buffer));
-          this.port.postMessage({ event: 'stopped' });
           this.buffer = [];
         }
+        this.port.postMessage({ event: 'stopped' });
       }
     };
     this.buffer = [];
@@ -18,6 +18,9 @@ class PCMProcessor extends AudioWorkletProcessor {
   }
 
   process(inputs) {
+    if (this.isStopped) {
+      return false;
+    }
     const input = inputs[0];
     if (input.length > 0) {
       const inputData = input[0];
@@ -48,6 +51,7 @@ class PCMAudioRecorder {
     this.silentGain = null;
     this.audioCallback = null;
     this.workletLoaded = false;
+    this.pendingStopResolver = null;
   }
 
   async ensureAudioContext() {
@@ -114,6 +118,12 @@ class PCMAudioRecorder {
     this.processorNode.port.onmessage = (event) => {
       if (event.data instanceof Int16Array) {
         this.audioCallback?.(event.data);
+        return;
+      }
+      if (event.data && event.data.event === "stopped" && this.pendingStopResolver) {
+        const resolve = this.pendingStopResolver;
+        this.pendingStopResolver = null;
+        resolve();
       }
     };
 
@@ -124,11 +134,25 @@ class PCMAudioRecorder {
 
   async stop() {
     if (this.processorNode) {
-      try {
-        this.processorNode.port.postMessage("stop");
-      } catch (error) {
-        console.debug("Recorder stop signal skipped:", error);
-      }
+      await new Promise((resolve) => {
+        let settled = false;
+        const finish = () => {
+          if (settled) {
+            return;
+          }
+          settled = true;
+          this.pendingStopResolver = null;
+          resolve();
+        };
+        this.pendingStopResolver = finish;
+        setTimeout(finish, 80);
+        try {
+          this.processorNode.port.postMessage("stop");
+        } catch (error) {
+          console.debug("Recorder stop signal skipped:", error);
+          finish();
+        }
+      });
 
       try {
         this.mediaSource?.disconnect(this.processorNode);
