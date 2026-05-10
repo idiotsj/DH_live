@@ -203,6 +203,36 @@ class VideoProcessor {
 
 let asset_dir = "assets";
 let isPaused = false; // 标志位，控制是否暂停处理
+
+function getAvatarLoadingElements() {
+    return {
+        startMessage: document.getElementById('startMessage'),
+        loadingSpinner: document.getElementById('loadingSpinner'),
+    };
+}
+
+function showAvatarLoading(message = '正在准备数字人形象', options = {}) {
+    const { showGlobalSpinner = false } = options;
+    const { startMessage, loadingSpinner } = getAvatarLoadingElements();
+    if (startMessage) {
+        startMessage.textContent = message;
+        startMessage.style.display = 'block';
+    }
+    if (loadingSpinner) {
+        loadingSpinner.style.display = showGlobalSpinner ? 'block' : 'none';
+    }
+}
+
+function hideAvatarLoading() {
+    const { startMessage, loadingSpinner } = getAvatarLoadingElements();
+    if (startMessage) {
+        startMessage.style.display = 'none';
+    }
+    if (loadingSpinner) {
+        loadingSpinner.style.display = 'none';
+    }
+}
+
 // 获取 characterDropdown 元素
 const characterDropdown = document.getElementById('characterDropdown');
 
@@ -210,15 +240,22 @@ const characterDropdown = document.getElementById('characterDropdown');
 if (characterDropdown) {
     characterDropdown.addEventListener('change', async function() {
         isPaused = true;
-        document.getElementById('startMessage').style.display = 'block';
+        showAvatarLoading('正在切换数字人形象...');
         asset_dir = this.value;
         console.log('Selected character:', asset_dir);
-        await videoProcessor.init(asset_dir + "/01.mp4", asset_dir + "/combined_data.json.gz");
-        await loadCombinedData();
-        await setupVertsBuffers();
-        isPaused = false;
-        // 启动绘制循环
-        await processVideoFrames();
+        try {
+            await videoProcessor.init(asset_dir + "/01.mp4", asset_dir + "/combined_data.json.gz");
+            await loadCombinedData();
+            await setupVertsBuffers();
+            isPaused = false;
+            // 启动绘制循环
+            await processVideoFrames();
+            hideAvatarLoading();
+        } catch (error) {
+            isPaused = false;
+            console.error('Error switching digital human asset:', error);
+            showAvatarLoading('数字人切换失败，请稍后重试');
+        }
     });
 } else {
     console.warn("characterDropdown 元素未找到，无法绑定事件监听器");
@@ -674,17 +711,24 @@ async function setupVertsBuffers() {
 }
 
 async function newVideoTask() {
-    await videoProcessor.init("assets/01.mp4", "assets/combined_data.json.gz");
-    // 加载 combined_data.json.gz
-    await loadCombinedData();
-    await init_gl();
-    await setupVertsBuffers();
-    initMemory();
-    // 启动绘制循环
-    await processVideoFrames();
-    document.getElementById('startMessage').style.display = 'none';
-    updateAvatarStageEffect();
-    updateAvatarRoleCopy();
+    showAvatarLoading('正在准备数字人形象', { showGlobalSpinner: true });
+    try {
+        await videoProcessor.init("assets/01.mp4", "assets/combined_data.json.gz");
+        // 加载 combined_data.json.gz
+        await loadCombinedData();
+        await init_gl();
+        await setupVertsBuffers();
+        initMemory();
+        // 启动绘制循环
+        await processVideoFrames();
+        hideAvatarLoading();
+        updateAvatarStageEffect();
+        updateAvatarRoleCopy();
+    } catch (error) {
+        console.error('Error bootstrapping digital human stage:', error);
+        showAvatarLoading('数字人加载失败，请刷新页面重试');
+        throw error;
+    }
 }
 
 function cerateOrthoMatrix()
@@ -796,6 +840,7 @@ async function processVideoFrames() {
         const { img, duration, timestamp } = videoProcessor.videoFrames[displayFrameIndex];
         ctx_video.drawImage(img, 0, 0, canvas_video.width, canvas_video.height);
     }
+    hideAvatarLoading();
 
     // 计算并显示FPS
     if (fps_enabled) {

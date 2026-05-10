@@ -6,8 +6,12 @@ async function init()
 {
             const spinner = document.querySelector('#loadingSpinner');
             const screen = document.querySelector('#screen');
+            const startMessage = document.querySelector('#startMessage');
             const showUi = () => {
                 spinner.style.display = 'none';
+                if (startMessage) {
+                    startMessage.style.display = 'none';
+                }
                 screen.style.display = 'block';
             }
             const instance = await qtLoad({
