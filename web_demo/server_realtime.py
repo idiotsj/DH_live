@@ -119,6 +119,9 @@ DEFAULT_KB_UPLOAD_BYTES = 10 * 1024 * 1024
 DEFAULT_PIPELINE_SENTENCE_QUEUE_SIZE = 24
 DEFAULT_PIPELINE_PAYLOAD_QUEUE_SIZE = 24
 DEFAULT_TTS_TIMEOUT_SECONDS = 15.0
+DEFAULT_VOICE_SPEED = 1.0
+DEFAULT_VOICE_ID = 0
+SUPPORTED_INPUT_MODES = {"text"}
 
 PUNCTUATION_SET = {
     "，",
@@ -169,6 +172,104 @@ def read_positive_float_env(env_name: str, default: float) -> float:
     except ValueError:
         return default
     return value if value > 0 else default
+
+
+def normalize_bool(value, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return bool(value)
+    if isinstance(value, str):
+        normalized = value.strip().lower()
+        if normalized in {"1", "true", "yes", "on"}:
+            return True
+        if normalized in {"0", "false", "no", "off", ""}:
+            return False
+    return default
+
+
+def normalize_voice_speed(value) -> float:
+    if value in {"", None}:
+        return DEFAULT_VOICE_SPEED
+    try:
+        parsed = float(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("voice_speed 必须是数字。") from exc
+    if parsed <= 0:
+        raise ValueError("voice_speed 必须大于 0。")
+    return parsed
+
+
+def normalize_voice_id(value) -> int:
+    if value in {"", None}:
+        return DEFAULT_VOICE_ID
+    try:
+        parsed = int(value)
+    except (TypeError, ValueError) as exc:
+        raise ValueError("voice_id 必须是整数。") from exc
+    if parsed < 0:
+        raise ValueError("voice_id 不能小于 0。")
+    return parsed
+
+
+def normalize_prompt(value) -> str:
+    prompt = str(value or "").strip()
+    if not prompt:
+        raise ValueError("prompt 不能为空。")
+    return prompt
+
+
+def normalize_input_mode(value) -> str:
+    input_mode = str(value or "").strip().lower()
+    if not input_mode:
+        raise ValueError("input_mode 不能为空。")
+    if input_mode not in SUPPORTED_INPUT_MODES:
+        supported = ", ".join(sorted(SUPPORTED_INPUT_MODES))
+        raise ValueError(f"当前仅支持以下输入模式：{supported}。")
+    return input_mode
+
+
+def build_knowledge_filters(body: dict) -> dict:
+    return {
+        "tag": str(body.get("knowledge_tag", "") or "").strip(),
+        "subject": str(body.get("knowledge_subject", "") or "").strip(),
+        "grade": str(body.get("knowledge_grade", "") or "").strip(),
+        "chapter": str(body.get("knowledge_chapter", "") or "").strip(),
+    }
+
+
+async def read_json_object(request: Request, *, strict: bool = True) -> dict:
+    try:
+        payload = await request.json()
+    except Exception as exc:
+        if strict:
+            raise ValueError("请求体必须是合法的 JSON 对象。") from exc
+        return {}
+
+    if payload is None:
+        return {}
+    if not isinstance(payload, dict):
+        if strict:
+            raise ValueError("请求体必须是 JSON 对象。")
+        return {}
+    return payload
+
+
+def parse_stream_request_body(body: dict) -> dict:
+    input_mode = normalize_input_mode(body.get("input_mode"))
+    return {
+        "input_mode": input_mode,
+        "prompt": normalize_prompt(body.get("prompt", "")),
+        "voice_speed": normalize_voice_speed(body.get("voice_speed", DEFAULT_VOICE_SPEED)),
+        "voice_id": normalize_voice_id(body.get("voice_id", DEFAULT_VOICE_ID)),
+        "session_id": str(body.get("session_id", "") or "").strip() or None,
+        "persona": str(body.get("persona", "default") or "default").strip() or "default",
+        "teaching_mode": normalize_bool(body.get("teaching_mode", False)),
+        "use_knowledge": normalize_bool(body.get("use_knowledge", False)),
+        "knowledge_filters": build_knowledge_filters(body),
+    }
 
 
 MAX_KB_UPLOAD_BYTES = read_positive_int_env("KB_MAX_UPLOAD_BYTES", DEFAULT_KB_UPLOAD_BYTES)
@@ -615,10 +716,7 @@ async def websocket_asr(websocket: WebSocket, samplerate: int = 16000):
 
 @app.post("/session/new")
 async def create_demo_session(request: Request):
-    try:
-        body = await request.json()
-    except Exception:
-        body = {}
+    body = await read_json_object(request, strict=False)
 
     persona = body.get("persona", "default")
     session = create_session(persona=persona)
@@ -763,43 +861,29 @@ async def kb_search(
 @app.post("/eb_stream")
 async def eb_stream(request: Request):
     try:
-        body = await request.json()
-        input_mode = body.get("input_mode")
-        voice_speed = body.get("voice_speed", 1.0)
-        voice_id = body.get("voice_id", 0)
-        session_id = body.get("session_id")
-        persona = body.get("persona", "default")
-        teaching_mode = bool(body.get("teaching_mode", False))
-        use_knowledge = bool(body.get("use_knowledge", False))
-        knowledge_filters = {
-            "tag": body.get("knowledge_tag", ""),
-            "subject": body.get("knowledge_subject", ""),
-            "grade": body.get("knowledge_grade", ""),
-            "chapter": body.get("knowledge_chapter", ""),
-        }
-
-        if voice_speed == "":
-            voice_speed = 1.0
-        if voice_id == "":
-            voice_id = 0
-
-        if input_mode == "text":
-            prompt = body.get("prompt", "")
-            return StreamingResponse(
-                gen_stream(
-                    prompt,
-                    session_id=session_id,
-                    persona=persona,
-                    teaching_mode=teaching_mode,
-                    use_knowledge=use_knowledge,
-                    knowledge_filters=knowledge_filters,
-                    asr=False,
-                    voice_speed=voice_speed,
-                    voice_id=voice_id,
-                ),
-                media_type="application/json",
-            )
-        raise HTTPException(status_code=400, detail="Invalid input mode")
+        body = await read_json_object(request, strict=True)
+        params = parse_stream_request_body(body)
+        return StreamingResponse(
+            gen_stream(
+                params["prompt"],
+                session_id=params["session_id"],
+                persona=params["persona"],
+                teaching_mode=params["teaching_mode"],
+                use_knowledge=params["use_knowledge"],
+                knowledge_filters=params["knowledge_filters"],
+                asr=False,
+                voice_speed=params["voice_speed"],
+                voice_id=params["voice_id"],
+            ),
+            media_type="application/json",
+        )
+    except ValueError as exc:
+        record_runtime_warning(
+            "stream.request_validation_failed",
+            "流式问答请求校验失败",
+            error=str(exc),
+        )
+        raise HTTPException(status_code=400, detail=str(exc))
     except HTTPException:
         raise
     except Exception as exc:

@@ -29,6 +29,7 @@ let runtimeStatus = {
     asrReason: "",
     ttsReady: true,
     ttsMode: "local",
+    ttsActiveMode: "local",
     ttsReason: "",
     ttsLastError: "",
     llmMode: "mock",
@@ -75,6 +76,53 @@ let voiceRuntime = {
     preparePromise: null,
     reason: "",
 };
+const DEFAULT_RUNTIME_STATUS = {
+    asrReady: true,
+    asrMode: "local",
+    asrReason: "",
+    ttsReady: true,
+    ttsMode: "local",
+    ttsActiveMode: "local",
+    ttsReason: "",
+    ttsLastError: "",
+    llmMode: "mock",
+    llmSource: "none",
+    streamingStrategy: "pipeline",
+    providerConfigured: false,
+    knowledgeReady: true,
+    knowledgeBackend: "tfidf",
+    knowledgeDocuments: 0,
+    knowledgeReason: "",
+    pdfSupported: false,
+    personas: {},
+    modelsRoot: "",
+    dbPath: "",
+    logPath: "",
+    asrProvider: "cpu",
+    ttsProvider: "cpu",
+    cloudAsrConfigured: false,
+    cloudTtsConfigured: false,
+    asrModelPresent: false,
+    ttsModelPresent: false,
+    sessionPersistence: "memory",
+    persistenceReady: true,
+    persistenceError: "",
+    sessionCount: 0,
+    latency: {
+        llmFirstChunkMs: null,
+        ttsFirstAudioMs: null,
+        turnTotalMs: null,
+        averageLlmFirstChunkMs: null,
+        averageTtsFirstAudioMs: null,
+        averageTurnTotalMs: null,
+    },
+    lastErrors: [],
+    runtimeMode: "检测中",
+    runtimeModeDetail: "",
+    blockingIssues: [],
+    warnings: [],
+    recommendedActions: [],
+};
 
 const STATUS_TEXT = {
     idle: "待命",
@@ -89,6 +137,92 @@ const PERSONA_LABELS = {
     english: "英语老师",
     coding: "编程导师",
 };
+const DEFAULT_KB_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
+
+function toNumberOrNull(value) {
+    if (value === null || value === undefined || value === "") {
+        return null;
+    }
+    const parsed = Number(value);
+    return Number.isFinite(parsed) ? parsed : null;
+}
+
+function normalizeRuntimeStatus(data) {
+    if (!data || typeof data !== "object") {
+        return {
+            ...DEFAULT_RUNTIME_STATUS,
+            asrReady: false,
+            asrMode: "disabled",
+            asrReason: "运行时状态获取失败。",
+            ttsReady: false,
+            ttsMode: "disabled",
+            ttsActiveMode: "disabled",
+            ttsReason: "运行时状态获取失败。",
+            knowledgeReady: false,
+            knowledgeReason: "运行时状态获取失败。",
+            pdfSupported: false,
+            modelsRoot: "未读取到 MODELS_ROOT",
+            dbPath: "未读取到 DB_PATH",
+            logPath: "未读取到日志路径",
+            persistenceReady: false,
+            persistenceError: "运行时状态获取失败。",
+            runtimeMode: "文本问答",
+            runtimeModeDetail: "当前无法读取后端状态，系统将先以文字问答方式工作。",
+            blockingIssues: ["运行时状态获取失败。"],
+            warnings: ["后端状态接口暂时不可达。"],
+            recommendedActions: ["请刷新页面，或确认服务已经正常启动。"],
+        };
+    }
+
+    return {
+        ...DEFAULT_RUNTIME_STATUS,
+        asrReady: Boolean(data.asr_ready),
+        asrMode: data.asr_mode || "disabled",
+        asrReason: data.asr_reason || "",
+        ttsReady: Boolean(data.tts_ready),
+        ttsMode: data.tts_mode || "disabled",
+        ttsActiveMode: data.tts_active_mode || data.tts_mode || "disabled",
+        ttsReason: data.tts_reason || "",
+        ttsLastError: data.tts_last_error || "",
+        llmMode: data.llm_mode || "mock",
+        llmSource: data.llm_source || "none",
+        streamingStrategy: data.streaming_strategy || "pipeline",
+        providerConfigured: Boolean(data.provider_configured),
+        knowledgeReady: Boolean(data.knowledge_ready),
+        knowledgeBackend: data.knowledge_backend || "tfidf",
+        knowledgeDocuments: Number(data.knowledge_documents || 0),
+        knowledgeReason: data.knowledge_reason || "",
+        pdfSupported: Boolean(data.pdf_supported),
+        personas: data.personas || {},
+        modelsRoot: data.models_root || "",
+        dbPath: data.db_path || "",
+        logPath: data.log_path || "",
+        asrProvider: data.asr_provider || "cpu",
+        ttsProvider: data.tts_provider || "cpu",
+        cloudAsrConfigured: Boolean(data.cloud_asr_configured),
+        cloudTtsConfigured: Boolean(data.cloud_tts_configured),
+        asrModelPresent: Boolean(data.asr_model_present),
+        ttsModelPresent: Boolean(data.tts_model_present),
+        sessionPersistence: data.session_persistence || "memory",
+        persistenceReady: Boolean(data.persistence_ready),
+        persistenceError: data.persistence_error || "",
+        sessionCount: Number(data.session_count || 0),
+        latency: {
+            llmFirstChunkMs: toNumberOrNull(data.latency?.llm_first_chunk_ms),
+            ttsFirstAudioMs: toNumberOrNull(data.latency?.tts_first_audio_ms),
+            turnTotalMs: toNumberOrNull(data.latency?.turn_total_ms),
+            averageLlmFirstChunkMs: toNumberOrNull(data.latency?.average_llm_first_chunk_ms),
+            averageTtsFirstAudioMs: toNumberOrNull(data.latency?.average_tts_first_audio_ms),
+            averageTurnTotalMs: toNumberOrNull(data.latency?.average_turn_total_ms),
+        },
+        lastErrors: Array.isArray(data.last_errors) ? data.last_errors : [],
+        runtimeMode: data.runtime_mode || "检测中",
+        runtimeModeDetail: data.runtime_mode_detail || "",
+        blockingIssues: Array.isArray(data.blocking_issues) ? data.blocking_issues : [],
+        warnings: Array.isArray(data.warnings) ? data.warnings : [],
+        recommendedActions: Array.isArray(data.recommended_actions) ? data.recommended_actions : [],
+    };
+}
 
 const toggleButton = document.getElementById("toggle-button");
 const chatContainer = document.getElementById("chat-container");
@@ -121,37 +255,48 @@ function getParentElement(id) {
     return getParentDocument().getElementById(id);
 }
 
-function applyLayoutInsets(leftInset, topInset) {
+function applyLayoutInsets(leftInset, topInset, rightInset = 0) {
     document.documentElement.style.setProperty("--layout-safe-left", `${Math.max(0, Math.round(leftInset))}px`);
     document.documentElement.style.setProperty("--layout-safe-top", `${Math.max(0, Math.round(topInset))}px`);
+    document.documentElement.style.setProperty("--layout-safe-right", `${Math.max(0, Math.round(rightInset))}px`);
 }
 
 function syncParentLayoutInsets() {
     const panel = getParentElement("controlPanel");
-    if (!panel || panel.ownerDocument === document) {
-        applyLayoutInsets(0, 0);
+    const hasParentPanel = Boolean(panel && panel.ownerDocument !== document);
+
+    if (!hasParentPanel) {
+        applyLayoutInsets(0, 0, 0);
         return;
     }
 
     try {
-        const rect = panel.getBoundingClientRect();
         const viewportWidth = window.innerWidth || document.documentElement.clientWidth || 0;
         const viewportHeight = window.innerHeight || document.documentElement.clientHeight || 0;
         const gap = viewportWidth <= 768 ? 12 : 24;
-        const remainingWidth = viewportWidth - rect.right - gap;
-        const reserveLeftLane = rect.width > 0
-            && rect.width <= viewportWidth * 0.4
-            && remainingWidth >= 560;
-        const reserveTopLane = !reserveLeftLane
-            && rect.height > 0
-            && rect.bottom <= viewportHeight * 0.72;
+        const frameRect = window.frameElement && typeof window.frameElement.getBoundingClientRect === "function"
+            ? window.frameElement.getBoundingClientRect()
+            : null;
+        const frameLeft = frameRect ? frameRect.left : 0;
+        const frameRight = frameRect ? frameRect.right : viewportWidth;
+        const frameTop = frameRect ? frameRect.top : 0;
+        const frameBottom = frameRect ? frameRect.bottom : viewportHeight;
+        let leftInset = 0;
 
-        applyLayoutInsets(
-            reserveLeftLane ? rect.right + gap : 0,
-            reserveTopLane ? rect.bottom + gap : 0
-        );
+        if (hasParentPanel) {
+            const rect = panel.getBoundingClientRect();
+            const horizontalOverlap = Math.min(frameRight, rect.right) - Math.max(frameLeft, rect.left);
+            const reserveLeftLane = horizontalOverlap > 0
+                && rect.bottom > frameTop
+                && rect.top < frameBottom;
+            if (reserveLeftLane) {
+                leftInset = Math.max(0, Math.min(viewportWidth * 0.08, horizontalOverlap + gap));
+            }
+        }
+
+        applyLayoutInsets(leftInset, 0, 0);
     } catch (error) {
-        applyLayoutInsets(0, 0);
+        applyLayoutInsets(0, 0, 0);
     }
 }
 
@@ -169,11 +314,17 @@ function bindParentLayoutSync() {
     }
 
     const panel = getParentElement("controlPanel");
-    if (panel && typeof ResizeObserver !== "undefined") {
+    const avatarStage = getParentElement("avatarStage");
+    if (typeof ResizeObserver !== "undefined" && (panel || avatarStage)) {
         parentLayoutObserver = new ResizeObserver(() => {
             syncParentLayoutInsets();
         });
-        parentLayoutObserver.observe(panel);
+        if (panel) {
+            parentLayoutObserver.observe(panel);
+        }
+        if (avatarStage) {
+            parentLayoutObserver.observe(avatarStage);
+        }
     }
 }
 
@@ -319,6 +470,18 @@ function getSessionRecordsContainer() {
     return getParentElement("sessionRecords");
 }
 
+function getDemoModeChipElement() {
+    return getParentElement("demoModeChip");
+}
+
+function getDemoVoiceChipElement() {
+    return getParentElement("demoVoiceChip");
+}
+
+function getDemoKnowledgeChipElement() {
+    return getParentElement("demoKnowledgeChip");
+}
+
 function setAssistantStatus(status) {
     const pill = getParentElement("assistantStatusPill");
     const normalizedStatus = status || "idle";
@@ -384,6 +547,10 @@ function canUseVoiceMode() {
 
 function hasWorkingTts() {
     return Boolean(runtimeStatus.ttsReady) && !runtimeStatus.ttsLastError;
+}
+
+function getEffectiveTtsMode() {
+    return runtimeStatus.ttsActiveMode || runtimeStatus.ttsMode || "disabled";
 }
 
 function shortenDisplayText(text, maxLength = 30) {
@@ -460,8 +627,9 @@ function formatFriendlyIssue(issue) {
 }
 
 function getPresentedRuntimeMode() {
+    const effectiveTtsMode = getEffectiveTtsMode();
     if (runtimeStatus.asrReady && hasWorkingTts()) {
-        return runtimeStatus.asrMode === "local" && runtimeStatus.ttsMode === "local"
+        return runtimeStatus.asrMode === "local" && effectiveTtsMode === "local"
             ? "完整语音"
             : "语音讲解";
     }
@@ -475,8 +643,15 @@ function getPresentedRuntimeMode() {
 }
 
 function getPresentedRuntimeDetail() {
+    const effectiveTtsMode = getEffectiveTtsMode();
     if (runtimeStatus.asrReady && hasWorkingTts()) {
-        return runtimeStatus.asrMode === "local" && runtimeStatus.ttsMode === "local"
+        if (runtimeStatus.asrMode === "local" && effectiveTtsMode === "local") {
+            return "当前支持语音输入与语音播报，可完成完整数字人讲解。";
+        }
+        if (runtimeStatus.ttsMode === "local" && effectiveTtsMode === "cloud") {
+            return "当前支持语音讲解，本地播报会在需要时自动切换到云端回退。";
+        }
+        return runtimeStatus.asrMode === "local" && effectiveTtsMode === "local"
             ? "当前支持语音输入与语音播报，可完成完整数字人讲解。"
             : "当前支持语音讲解，部分链路由云端能力提供。";
     }
@@ -492,10 +667,13 @@ function getPresentedRuntimeDetail() {
     return runtimeStatus.runtimeModeDetail || "当前将以文字问答方式工作。";
 }
 
-function getSpeechModeLabel(kind, ready, mode) {
+function getSpeechModeLabel(kind, ready, mode, configuredMode = mode) {
     if (kind === "tts") {
         if (!hasWorkingTts()) {
             return "静音输出";
+        }
+        if (mode === "cloud" && configuredMode === "local") {
+            return "云端播报(回退)";
         }
         return mode === "cloud" ? "云端播报" : "本地播报";
     }
@@ -660,7 +838,12 @@ function renderRuntimeChecklist() {
         asrModeElement.textContent = getSpeechModeLabel("asr", runtimeStatus.asrReady, runtimeStatus.asrMode);
     }
     if (ttsModeElement) {
-        ttsModeElement.textContent = getSpeechModeLabel("tts", runtimeStatus.ttsReady, runtimeStatus.ttsMode);
+        ttsModeElement.textContent = getSpeechModeLabel(
+            "tts",
+            runtimeStatus.ttsReady,
+            getEffectiveTtsMode(),
+            runtimeStatus.ttsMode
+        );
     }
     if (sessionPersistenceElement) {
         sessionPersistenceElement.textContent = getSessionPersistenceLabel();
@@ -721,7 +904,12 @@ function getVoiceUnavailableMessage() {
 
 function describeRuntimeStatus() {
     const voiceText = getSpeechModeLabel("asr", runtimeStatus.asrReady, runtimeStatus.asrMode);
-    const ttsText = getSpeechModeLabel("tts", hasWorkingTts(), runtimeStatus.ttsMode);
+    const ttsText = getSpeechModeLabel(
+        "tts",
+        hasWorkingTts(),
+        getEffectiveTtsMode(),
+        runtimeStatus.ttsMode
+    );
     const llmText = runtimeStatus.llmMode === "provider"
         ? `已连接 ${getLlmSourceLabel()}`
         : "当前使用内置讲解模式";
@@ -733,12 +921,29 @@ function describeRuntimeStatus() {
     const actionText = getPrimaryNextAction()
         ? `建议：${getPrimaryNextAction()}。`
         : "";
+    const routeText = runtimeStatus.ttsMode !== getEffectiveTtsMode() && hasWorkingTts()
+        ? "语音播报已自动切换到可用回退链路。"
+        : "";
     const latencyText = runtimeStatus.latency.averageTurnTotalMs
         ? `平均整轮耗时约 ${formatLatency(runtimeStatus.latency.averageTurnTotalMs)}。`
         : "";
+    const demoModeChip = getDemoModeChipElement();
+    const demoVoiceChip = getDemoVoiceChipElement();
+    const demoKnowledgeChip = getDemoKnowledgeChipElement();
     syncKnowledgeUploadCapabilities();
-    updateRuntimeHint(`${modeText}：${voiceText}、${ttsText}、${llmText}、${persistenceText}。${reasonText}${actionText}${latencyText}`);
+    updateRuntimeHint(
+        `${modeText}：${voiceText}、${ttsText}、${llmText}、${persistenceText}。${reasonText}${routeText}${actionText}${latencyText}`
+    );
     updateKnowledgeStatus(getKnowledgeRuntimeSummary());
+    if (demoModeChip) {
+        demoModeChip.textContent = `运行模式：${modeText}`;
+    }
+    if (demoVoiceChip) {
+        demoVoiceChip.textContent = `语音：${voiceText} / ${ttsText}`;
+    }
+    if (demoKnowledgeChip) {
+        demoKnowledgeChip.textContent = `教材：${getKnowledgeRuntimeSummary()}`;
+    }
     renderKnowledgeToggleState();
     renderRuntimeChecklist();
 }
@@ -765,11 +970,20 @@ function addMessage(message, isUser, isNew, replace = false) {
         const messageElement = document.createElement("div");
         messageElement.classList.add("message", isUser ? "user" : "ai");
 
+        const messageStack = document.createElement("div");
+        messageStack.classList.add("message-stack");
+
+        const messageRole = document.createElement("div");
+        messageRole.classList.add("message-role");
+        messageRole.textContent = isUser ? "你的提问" : "助教讲解";
+
         const messageContent = document.createElement("div");
         messageContent.classList.add("message-content");
         messageContent.innerHTML = safeHtml;
 
-        messageElement.appendChild(messageContent);
+        messageStack.appendChild(messageRole);
+        messageStack.appendChild(messageContent);
+        messageElement.appendChild(messageStack);
         chatContainer.appendChild(messageElement);
     } else {
         const lastMessageContent = chatContainer.lastElementChild.querySelector(".message-content");
@@ -802,13 +1016,17 @@ function formatSourcesText(sources) {
 }
 
 function renderWelcomeCard() {
+    const personaLabel = getSelectedPersonaLabel();
+    const teachingTip = isTeachingModeEnabled()
+        ? "当前已开启课堂模式，我会更强调分步讲解和老师带着推演的节奏。"
+        : "你可以先问一个问题，再连续追问上一轮内容。";
     const knowledgeTip = runtimeStatus.knowledgeDocuments > 0
         ? `当前已接入 ${runtimeStatus.knowledgeDocuments} 份资料，开启教材增强后会优先引用资料内容。`
         : "如需做资料讲解，可以先上传教材再开启教材增强。";
 
     chatContainer.innerHTML = "";
     addMessage(
-        `你好，我是你的 AI 数字人助教。你可以直接提问数学、英语或编程问题，也可以连续追问上一题，我会根据上下文继续讲解。${knowledgeTip}`,
+        `你好，我是本轮的${personaLabel}。${teachingTip}${knowledgeTip}`,
         false,
         true
     );
@@ -1192,101 +1410,11 @@ async function fetchRuntimeStatus() {
             throw new Error(`runtime status failed: ${response.status}`);
         }
         const data = await response.json();
-        runtimeStatus = {
-            asrReady: Boolean(data.asr_ready),
-            asrMode: data.asr_mode || "disabled",
-            asrReason: data.asr_reason || "",
-            ttsReady: Boolean(data.tts_ready),
-            ttsMode: data.tts_mode || "disabled",
-            ttsReason: data.tts_reason || "",
-            ttsLastError: data.tts_last_error || "",
-            llmMode: data.llm_mode || "mock",
-            llmSource: data.llm_source || "none",
-            streamingStrategy: data.streaming_strategy || "pipeline",
-            providerConfigured: Boolean(data.provider_configured),
-            knowledgeReady: Boolean(data.knowledge_ready),
-            knowledgeBackend: data.knowledge_backend || "tfidf",
-            knowledgeDocuments: Number(data.knowledge_documents || 0),
-            knowledgeReason: data.knowledge_reason || "",
-            pdfSupported: Boolean(data.pdf_supported),
-            personas: data.personas || {},
-            modelsRoot: data.models_root || "",
-            dbPath: data.db_path || "",
-            logPath: data.log_path || "",
-            asrProvider: data.asr_provider || "cpu",
-            ttsProvider: data.tts_provider || "cpu",
-            cloudAsrConfigured: Boolean(data.cloud_asr_configured),
-            cloudTtsConfigured: Boolean(data.cloud_tts_configured),
-            asrModelPresent: Boolean(data.asr_model_present),
-            ttsModelPresent: Boolean(data.tts_model_present),
-            sessionPersistence: data.session_persistence || "memory",
-            persistenceReady: Boolean(data.persistence_ready),
-            persistenceError: data.persistence_error || "",
-            sessionCount: Number(data.session_count || 0),
-            latency: {
-                llmFirstChunkMs: data.latency && data.latency.llm_first_chunk_ms !== undefined ? data.latency.llm_first_chunk_ms : null,
-                ttsFirstAudioMs: data.latency && data.latency.tts_first_audio_ms !== undefined ? data.latency.tts_first_audio_ms : null,
-                turnTotalMs: data.latency && data.latency.turn_total_ms !== undefined ? data.latency.turn_total_ms : null,
-                averageLlmFirstChunkMs: data.latency && data.latency.average_llm_first_chunk_ms !== undefined ? data.latency.average_llm_first_chunk_ms : null,
-                averageTtsFirstAudioMs: data.latency && data.latency.average_tts_first_audio_ms !== undefined ? data.latency.average_tts_first_audio_ms : null,
-                averageTurnTotalMs: data.latency && data.latency.average_turn_total_ms !== undefined ? data.latency.average_turn_total_ms : null,
-            },
-            lastErrors: Array.isArray(data.last_errors) ? data.last_errors : [],
-            runtimeMode: data.runtime_mode || "检测中",
-            runtimeModeDetail: data.runtime_mode_detail || "",
-            blockingIssues: Array.isArray(data.blocking_issues) ? data.blocking_issues : [],
-            warnings: Array.isArray(data.warnings) ? data.warnings : [],
-            recommendedActions: Array.isArray(data.recommended_actions) ? data.recommended_actions : [],
-        };
+        runtimeStatus = normalizeRuntimeStatus(data);
         describeRuntimeStatus();
         return data;
     } catch (error) {
-        runtimeStatus = {
-            asrReady: false,
-            asrMode: "disabled",
-            asrReason: "运行时状态获取失败。",
-            ttsReady: false,
-            ttsMode: "disabled",
-            ttsReason: "运行时状态获取失败。",
-            ttsLastError: "",
-            llmMode: "mock",
-            llmSource: "none",
-            streamingStrategy: "pipeline",
-            providerConfigured: false,
-            knowledgeReady: false,
-            knowledgeBackend: "tfidf",
-            knowledgeDocuments: 0,
-            knowledgeReason: "运行时状态获取失败。",
-            pdfSupported: false,
-            personas: {},
-            modelsRoot: "未读取到 MODELS_ROOT",
-            dbPath: "未读取到 DB_PATH",
-            logPath: "未读取到日志路径",
-            asrProvider: "cpu",
-            ttsProvider: "cpu",
-            cloudAsrConfigured: false,
-            cloudTtsConfigured: false,
-            asrModelPresent: false,
-            ttsModelPresent: false,
-            sessionPersistence: "memory",
-            persistenceReady: false,
-            persistenceError: "运行时状态获取失败。",
-            sessionCount: 0,
-            latency: {
-                llmFirstChunkMs: null,
-                ttsFirstAudioMs: null,
-                turnTotalMs: null,
-                averageLlmFirstChunkMs: null,
-                averageTtsFirstAudioMs: null,
-                averageTurnTotalMs: null,
-            },
-            lastErrors: [],
-            runtimeMode: "文本问答",
-            runtimeModeDetail: "当前无法读取后端状态，系统将先以文字问答方式工作。",
-            blockingIssues: ["运行时状态获取失败。"],
-            warnings: ["后端状态接口暂时不可达。"],
-            recommendedActions: ["请刷新页面，或确认服务已经正常启动。"],
-        };
+        runtimeStatus = normalizeRuntimeStatus(null);
         updateRuntimeHint("暂时无法读取系统状态，当前将先以文字问答方式工作。");
         updateKnowledgeStatus("暂时无法读取资料库状态，稍后可以刷新页面重试。");
         renderRuntimeChecklist();
@@ -1323,6 +1451,10 @@ async function uploadKnowledgeDocument() {
     const lowerName = fileName.toLowerCase();
     if (selectedFile.size === 0) {
         addMessage("当前资料文件为空，请换一份有实际内容的 txt、md 或 pdf 文件。", false, true);
+        return;
+    }
+    if (selectedFile.size > DEFAULT_KB_MAX_UPLOAD_BYTES) {
+        addMessage("当前资料文件过大，请控制在 10 MB 以内再上传。", false, true);
         return;
     }
     if (lowerName.endsWith(".pdf") && !runtimeStatus.pdfSupported) {
@@ -1592,12 +1724,14 @@ async function handleResponseStream(responseBody) {
                     if (data.text) {
                         addMessage(data.text, false, sse_startpoint);
                         sse_startpoint = false;
-                        setAssistantStatus("speaking");
                     }
 
                     if (data.audio) {
                         const audioUint8Array = base64ToUint8Array(data.audio);
                         audioQueue.push(audioUint8Array);
+                        if (!isPlaying) {
+                            setAssistantStatus("speaking");
+                        }
                     }
 
                     if (data.endpoint && data.sources && data.sources.length) {
@@ -1757,6 +1891,7 @@ async function playAudio() {
     if (audioQueue.length > 0) {
         const arrayBuffer = audioQueue.shift();
         isPlaying = true;
+        setAssistantStatus("speaking");
         const module = getDigitalHumanModule();
 
         if (module) {
@@ -1838,6 +1973,10 @@ async function bindDemoControls() {
                     currentSessionTitle || currentSessionId || "新会话"
                 )
             );
+            const parentWindow = getParentWindow();
+            if (parentWindow && typeof parentWindow.updateAvatarRoleCopy === "function") {
+                parentWindow.updateAvatarRoleCopy();
+            }
         };
     }
 
@@ -1851,6 +1990,10 @@ async function bindDemoControls() {
                     currentSessionTitle || currentSessionId || "新会话"
                 )} · ${suffix}`
             );
+            const parentWindow = getParentWindow();
+            if (parentWindow && typeof parentWindow.updateAvatarRoleCopy === "function") {
+                parentWindow.updateAvatarRoleCopy();
+            }
         };
     }
 

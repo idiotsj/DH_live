@@ -230,9 +230,9 @@ let frameIndex = 0;
 let lastFrameTime = performance.now();
 const FRAME_INTERVALS = {
     idle: 40,
-    listening: 38,
-    thinking: 52,
-    speaking: 58,
+    listening: 42,
+    thinking: 54,
+    speaking: 48,
 };
 
 // 原始webgl渲染
@@ -246,6 +246,105 @@ let avatarPresentationState = 'idle';
 let avatarSpeechPlaybackActive = false;
 let avatarSpeechPlaybackUntil = 0;
 const SPEAKING_NEUTRAL_RATIO = 0.34;
+const SPEAKING_FRAME_SWAY = 4;
+const AVATAR_STAGE_STATUS_TEXT = {
+    idle: {
+        title: '待命中',
+        hint: '准备开始本轮讲解，你可以直接发问或切换到语音提问。',
+    },
+    listening: {
+        title: '正在聆听',
+        hint: '数字人正在接收你的问题，准备组织本轮回答。',
+    },
+    thinking: {
+        title: '正在整理讲解',
+        hint: '正在组织思路、铺设节奏，马上进入正式讲解。',
+    },
+    speaking: {
+        title: '正在讲解',
+        hint: '当前已进入授课节奏，数字人会边说边做轻量状态反馈。',
+    },
+};
+const AVATAR_PERSONA_META = {
+    default: {
+        name: '通用助教',
+        hint: '适合概念解释、课堂引导和多轮连续追问。',
+    },
+    math: {
+        name: '数学老师',
+        hint: '更强调步骤推演、公式关系和题目拆解过程。',
+    },
+    english: {
+        name: '英语老师',
+        hint: '更强调语法点、例句表达和课堂式语言讲解。',
+    },
+    coding: {
+        name: '编程导师',
+        hint: '更强调代码思路、执行流程和问题定位方式。',
+    },
+};
+
+function getParentControlValue(id, fallback = '') {
+    try {
+        const el = document.getElementById(id);
+        if (el && typeof el.value === 'string') {
+            return el.value;
+        }
+    } catch (error) {
+        console.debug('Failed to read control value', id, error);
+    }
+    return fallback;
+}
+
+function updateAvatarStatusCopy() {
+    const titleEl = document.getElementById('avatarStageStatusText');
+    const hintEl = document.getElementById('avatarStageStatusHint');
+    const stageEl = document.getElementById('avatarStage');
+    const meta = AVATAR_STAGE_STATUS_TEXT[avatarPresentationState] || AVATAR_STAGE_STATUS_TEXT.idle;
+    if (stageEl) {
+        stageEl.dataset.state = avatarPresentationState;
+    }
+    if (titleEl) {
+        titleEl.textContent = meta.title;
+    }
+    if (hintEl) {
+        hintEl.textContent = meta.hint;
+    }
+}
+
+function updateAvatarRoleCopy() {
+    const persona = getParentControlValue('personaDropdown', 'default');
+    const runtimeModeText = document.getElementById('runtimeModeText');
+    const teachingModeToggle = document.getElementById('teachingModeToggle');
+    const roleMeta = AVATAR_PERSONA_META[persona] || AVATAR_PERSONA_META.default;
+    const roleNameEl = document.getElementById('avatarRoleName');
+    const roleHintEl = document.getElementById('avatarRoleHint');
+    const stageTitleEl = document.getElementById('avatarStageTitle');
+    const stageSubtitleEl = document.getElementById('avatarStageSubtitle');
+    const runtimeModeEl = document.getElementById('avatarRuntimeMode');
+    const teachingModeEnabled = Boolean(teachingModeToggle && teachingModeToggle.checked);
+    const subtitleSuffix = teachingModeEnabled
+        ? ' 当前已开启课堂模式，讲解会更强调分步推演和板书感。'
+        : ' 右侧角色区会随状态联动，让讲解过程更像真实授课。';
+
+    if (roleNameEl) {
+        roleNameEl.textContent = roleMeta.name;
+    }
+    if (roleHintEl) {
+        roleHintEl.textContent = teachingModeEnabled
+            ? `${roleMeta.hint} 当前更偏课堂式带讲。`
+            : roleMeta.hint;
+    }
+    if (stageTitleEl) {
+        stageTitleEl.textContent = `${roleMeta.name}讲解席`;
+    }
+    if (stageSubtitleEl) {
+        stageSubtitleEl.textContent = `${roleMeta.hint}${subtitleSuffix}`;
+    }
+    if (runtimeModeEl) {
+        runtimeModeEl.textContent = runtimeModeText ? runtimeModeText.textContent.trim() || '检测中' : '检测中';
+    }
+}
 
 function clampNumber(value, min, max) {
     return Math.min(max, Math.max(min, value));
@@ -267,7 +366,10 @@ function getDisplayFrameIndex() {
         return 0;
     }
     if (avatarPresentationState === 'speaking') {
-        return getSpeakingNeutralFrameIndex();
+        const neutralIndex = getSpeakingNeutralFrameIndex();
+        const localFrame = Math.floor(performance.now() / 58);
+        const sway = Math.round(Math.sin(localFrame * 0.68) * SPEAKING_FRAME_SWAY);
+        return clampNumber(neutralIndex + sway, 0, totalFrames - 1);
     }
     if (avatarPresentationState === 'thinking') {
         const neutralIndex = getSpeakingNeutralFrameIndex();
@@ -284,22 +386,23 @@ function updateAvatarStageEffect() {
             filter: 'drop-shadow(0 16px 28px rgba(24, 16, 10, 0.18))',
         },
         listening: {
-            transform: 'scale(1.012)',
-            filter: 'drop-shadow(0 18px 34px rgba(43, 144, 217, 0.22))',
+            transform: 'scale(1.008)',
+            filter: 'drop-shadow(0 18px 34px rgba(43, 144, 217, 0.16))',
         },
         thinking: {
-            transform: 'scale(1.008)',
-            filter: 'drop-shadow(0 18px 34px rgba(242, 169, 0, 0.2))',
+            transform: 'scale(1.006)',
+            filter: 'drop-shadow(0 18px 34px rgba(242, 169, 0, 0.16))',
         },
         speaking: {
-            transform: 'scale(1.018)',
-            filter: 'drop-shadow(0 22px 42px rgba(72, 168, 104, 0.24)) saturate(1.04)',
+            transform: 'scale(1.012)',
+            filter: 'drop-shadow(0 22px 42px rgba(72, 168, 104, 0.18)) saturate(1.03)',
         },
     };
     const style = stageStyles[avatarPresentationState] || stageStyles.idle;
     canvas_video.style.transition = 'transform 180ms ease, filter 180ms ease';
     canvas_video.style.transform = style.transform;
     canvas_video.style.filter = style.filter;
+    updateAvatarStatusCopy();
 }
 
 function isDigitalHumanPlaybackActive() {
@@ -318,11 +421,28 @@ function setDigitalHumanState(state) {
 function setDigitalHumanSpeechPlayback(active, durationMs = 0) {
     avatarSpeechPlaybackActive = Boolean(active);
     avatarSpeechPlaybackUntil = active ? performance.now() + Math.max(0, durationMs || 0) : 0;
+    const stageEl = document.getElementById('avatarStage');
+    if (stageEl) {
+        stageEl.dataset.playback = avatarSpeechPlaybackActive ? 'active' : 'idle';
+    }
 }
 
 window.setDigitalHumanState = setDigitalHumanState;
 window.setDigitalHumanSpeechPlayback = setDigitalHumanSpeechPlayback;
+window.updateAvatarRoleCopy = updateAvatarRoleCopy;
 window.__dhAssistantState = avatarPresentationState;
+
+const personaDropdownForAvatarStage = document.getElementById('personaDropdown');
+if (personaDropdownForAvatarStage) {
+    personaDropdownForAvatarStage.addEventListener('change', updateAvatarRoleCopy);
+}
+const teachingModeToggleForAvatarStage = document.getElementById('teachingModeToggle');
+if (teachingModeToggleForAvatarStage) {
+    teachingModeToggleForAvatarStage.addEventListener('change', updateAvatarRoleCopy);
+}
+
+updateAvatarStatusCopy();
+updateAvatarRoleCopy();
 
 // 缩放到128x128
 const resizedCanvas = document.createElement('canvas');
@@ -564,6 +684,7 @@ async function newVideoTask() {
     await processVideoFrames();
     document.getElementById('startMessage').style.display = 'none';
     updateAvatarStageEffect();
+    updateAvatarRoleCopy();
 }
 
 function cerateOrthoMatrix()
@@ -729,22 +850,23 @@ async function processDataSet(currentDataSetIndex) {
     const bsArray = new Float32Array(sourceBsArray);
     if (avatarPresentationState === 'speaking') {
         const playbackActive = isDigitalHumanPlaybackActive();
-        const pulseBase = playbackActive ? 0.24 : 0.16;
-        const pulseRange = playbackActive ? 0.28 : 0.18;
-        const pulse = pulseBase + (Math.sin(performance.now() / 72) * 0.5 + 0.5) * pulseRange;
+        const pulseBase = playbackActive ? 0.22 : 0.13;
+        const pulseRange = playbackActive ? 0.3 : 0.16;
+        const pulse = pulseBase + (Math.sin(performance.now() / 86) * 0.5 + 0.5) * pulseRange;
         for (let i = 0; i < 6 && i < bsArray.length; i++) {
-            const pulseBoost = i < 2 ? pulse : pulse * (playbackActive ? 0.68 : 0.52);
-            const scale = playbackActive ? 2.35 : 1.95;
-            bsArray[i] = clampNumber(bsArray[i] * scale + pulseBoost, -1.45, 1.45);
+            const emphasis = i < 2 ? 1.2 : 0.74;
+            const pulseBoost = pulse * emphasis;
+            const scale = playbackActive ? 1.84 : 1.46;
+            bsArray[i] = clampNumber(bsArray[i] * scale + pulseBoost, -1.28, 1.28);
         }
         if (bsArray.length > 7) {
-            const cheekLift = playbackActive ? 0.08 : 0.04;
+            const cheekLift = playbackActive ? 0.065 : 0.028;
             bsArray[6] = clampNumber(bsArray[6] + cheekLift, -1.0, 1.0);
-            bsArray[7] = clampNumber(bsArray[7] + cheekLift * 0.6, -1.0, 1.0);
+            bsArray[7] = clampNumber(bsArray[7] + cheekLift * 0.52, -1.0, 1.0);
         }
     } else if (avatarPresentationState === 'thinking') {
         for (let i = 0; i < 4 && i < bsArray.length; i++) {
-            bsArray[i] = clampNumber(bsArray[i] * 1.1, -1.1, 1.1);
+            bsArray[i] = clampNumber(bsArray[i] * 1.05, -1.05, 1.05);
         }
     }
 

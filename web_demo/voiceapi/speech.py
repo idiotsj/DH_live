@@ -659,6 +659,7 @@ class SpeechService:
         self.runtime_snapshot = {}
         self.asr_status = {"ready": False, "mode": "disabled", "reason": "未初始化"}
         self.tts_status = {"ready": False, "mode": "disabled", "reason": "未初始化"}
+        self.tts_active_mode = "disabled"
         self.tts_cloud_route = {"configured": False, "provider": "none", "label": "", "endpoint": ""}
         self.last_tts_error = ""
 
@@ -667,6 +668,7 @@ class SpeechService:
         self.runtime_snapshot = inspect_speech_runtime(args)
         self.asr_status = self._initialize_asr(args)
         self.tts_status = self._initialize_tts(args)
+        self.tts_active_mode = self.tts_status["mode"]
         self.last_tts_error = ""
 
     def _initialize_asr(self, args) -> dict:
@@ -774,6 +776,7 @@ class SpeechService:
             "asr_reason": self.asr_status["reason"],
             "tts_ready": bool(self.tts_status["ready"]),
             "tts_mode": self.tts_status["mode"],
+            "tts_active_mode": self.tts_active_mode,
             "tts_reason": self.tts_status["reason"],
             "tts_last_error": self.last_tts_error,
         }
@@ -781,21 +784,14 @@ class SpeechService:
     def set_last_tts_error(self, message: str) -> None:
         self.last_tts_error = str(message or "").strip()
 
-    async def synthesize(
-        self, text: str, voice_speed: Optional[float] = None, voice_id: Optional[int] = None
+    async def _synthesize_with_cloud_route(
+        self,
+        cloud_route: dict,
+        text: str,
+        *,
+        voice_speed: Optional[float] = None,
+        voice_id: Optional[int] = None,
     ) -> str:
-        if not self.tts_status["ready"]:
-            return ""
-        if self.tts_status["mode"] == "local":
-            try:
-                result = await get_local_audio(text, voice_id=voice_id, voice_speed=voice_speed)
-                self.last_tts_error = ""
-                return result
-            except Exception as exc:
-                self.last_tts_error = str(exc)
-                return ""
-
-        cloud_route = self.tts_cloud_route or _get_cloud_tts_route()
         if not cloud_route["configured"]:
             return ""
 
@@ -835,6 +831,63 @@ class SpeechService:
         except (HTTPError, URLError, TimeoutError, ValueError) as exc:
             self.last_tts_error = str(exc)
             return ""
+
+    async def synthesize(
+        self, text: str, voice_speed: Optional[float] = None, voice_id: Optional[int] = None
+    ) -> str:
+        if not self.tts_status["ready"]:
+            return ""
+        if self.tts_status["mode"] == "local":
+            local_error = ""
+            try:
+                result = await get_local_audio(text, voice_id=voice_id, voice_speed=voice_speed)
+                if result:
+                    self.tts_active_mode = "local"
+                    self.last_tts_error = ""
+                    return result
+                local_error = "本地 TTS 未返回可播放音频。"
+            except Exception as exc:
+                local_error = str(exc)
+
+            cloud_route = self.tts_cloud_route or _get_cloud_tts_route()
+            if cloud_route["configured"]:
+                result = await self._synthesize_with_cloud_route(
+                    cloud_route,
+                    text,
+                    voice_speed=voice_speed,
+                    voice_id=voice_id,
+                )
+                if result:
+                    self.tts_active_mode = "cloud"
+                    self.last_tts_error = ""
+                    return result
+                cloud_error = self.last_tts_error
+                self.tts_active_mode = "local"
+                self.last_tts_error = (
+                    f"{local_error}；云回退也失败：{cloud_error}"
+                    if local_error and cloud_error
+                    else local_error or cloud_error
+                )
+                return ""
+
+            self.tts_active_mode = "local"
+            self.tts_status["reason"] = local_error or "本地 TTS 不可用。"
+            self.last_tts_error = local_error or "本地 TTS 不可用。"
+            return ""
+
+        cloud_route = self.tts_cloud_route or _get_cloud_tts_route()
+        result = await self._synthesize_with_cloud_route(
+            cloud_route,
+            text,
+            voice_speed=voice_speed,
+            voice_id=voice_id,
+        )
+        if result:
+            self.tts_active_mode = "cloud"
+            self.last_tts_error = ""
+        else:
+            self.tts_active_mode = "cloud"
+        return result
 
     async def start_asr_stream(self, samplerate: int):
         if not self.asr_status["ready"]:

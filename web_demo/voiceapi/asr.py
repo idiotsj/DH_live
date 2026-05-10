@@ -40,16 +40,12 @@ class ASRStream:
         stream = self.recognizer.create_stream()
         last_result = ""
         segment_id = 0
-        gggg = 0
-        print('asr: start real-time recognizer')
         while not self.is_closed:
             samples = await self.inbuf.get()
-            gggg += len(samples)
-            print("AAAAA", gggg)
+            if samples is None:
+                break
 
             if isinstance(samples, str) and samples == "vad":
-                print("VAD detected")
-
                 self.outbuf.put_nowait(
                     ASRResult("", True, -1))
                 self.recognizer.reset(stream)
@@ -62,17 +58,13 @@ class ASRStream:
             is_endpoint = self.recognizer.is_endpoint(stream)
             result = self.recognizer.get_result(stream)
 
-            print("AAAAA2", is_endpoint, result)
-
             if result and (last_result != result):
                 last_result = result
-                print(f' > {segment_id}:{result}')
                 self.outbuf.put_nowait(
                     ASRResult(result, False, segment_id))
 
             if is_endpoint:
                 if result:
-                    print(f'{segment_id}: {result}')
                     self.outbuf.put_nowait(
                         ASRResult(result, True, segment_id))
                     segment_id += 1
@@ -84,6 +76,8 @@ class ASRStream:
         st = None
         while not self.is_closed:
             samples = await self.inbuf.get()
+            if samples is None:
+                break
             vad.accept_waveform(samples)
             while not vad.empty():
                 if not st:
@@ -96,14 +90,13 @@ class ASRStream:
 
                 result = stream.result.text.strip()
                 if result:
-                    duration = time.time() - st
-                    print(f'{segment_id}:{result} ({duration:.2f}s)')
                     self.outbuf.put_nowait(ASRResult(result, True, segment_id))
                     segment_id += 1
             st = None
 
     async def close(self):
         self.is_closed = True
+        self.inbuf.put_nowait(None)
         self.outbuf.put_nowait(None)
 
     async def write(self, pcm_bytes: bytes):
@@ -270,7 +263,6 @@ def load_asr_engine(samplerate: int, args) -> sherpa_onnx.OnlineRecognizer:
     else:
         raise ValueError(f"asr: unknown model {args.asr_model}")
     _asr_engines[args.asr_model] = cache_engine
-    print(f"asr: engine loaded in {time.time() - st:.2f}s")
     return cache_engine
 
 
@@ -296,7 +288,6 @@ async def start_asr_stream(samplerate: int, args) -> ASRStream:
     """
     Start a ASR stream
     """
-    print(samplerate, args)
     # 获取全局共享的ASR引擎
     asr_engine = ASREngineManager.get_engine()
 

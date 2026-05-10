@@ -263,6 +263,30 @@ class RealtimeRuntimeTests(unittest.TestCase):
         self.assertEqual(result, "")
         self.assertEqual(service.last_tts_error, "bad token")
 
+    def test_speech_service_falls_back_to_cloud_when_local_tts_fails(self):
+        env = {
+            **self.base_env,
+            "TTS_BACKEND": "auto",
+            "CLOUD_TTS_URL": "https://example.com/tts",
+        }
+        service = SpeechService()
+        with patch.dict(os.environ, env, clear=False):
+            service.initialize(self.make_args())
+            service.tts_status = {"ready": True, "mode": "local", "reason": ""}
+            service.tts_cloud_route = {
+                "configured": True,
+                "provider": "generic",
+                "label": "通用云 TTS",
+                "endpoint": "https://example.com/tts",
+            }
+            with patch("voiceapi.speech.get_local_audio", side_effect=RuntimeError("local tts down")):
+                with patch.object(service, "_synthesize_with_cloud_route", return_value="cloud-audio") as mocked_cloud:
+                    result = asyncio.run(service.synthesize("你好，开始讲解。"))
+
+        self.assertEqual(result, "cloud-audio")
+        mocked_cloud.assert_called_once()
+        self.assertEqual(service.last_tts_error, "")
+
     def test_speech_service_uses_openai_compatible_glm_tts_route(self):
         env = {
             **self.base_env,

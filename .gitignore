@@ -32,3 +32,4 @@ runtime_logs/
 *.log
 output.mp4
 tmp_fake_models/
+.playwright-cli/

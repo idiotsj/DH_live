@@ -206,6 +206,47 @@ class RealtimeApiTests(unittest.TestCase):
             self.assertEqual(final_list.status_code, 200)
             self.assertEqual(final_list.json(), [])
 
+    def test_stream_request_validation_returns_user_friendly_400s(self):
+        with self.make_client() as client:
+            missing_prompt = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "text",
+                    "prompt": "   ",
+                },
+            )
+            self.assertEqual(missing_prompt.status_code, 400)
+            self.assertIn("prompt", missing_prompt.json()["detail"])
+
+            invalid_mode = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "voice",
+                    "prompt": "你好",
+                },
+            )
+            self.assertEqual(invalid_mode.status_code, 400)
+            self.assertIn("仅支持", invalid_mode.json()["detail"])
+
+            invalid_voice_speed = client.post(
+                "/eb_stream",
+                json={
+                    "input_mode": "text",
+                    "prompt": "你好",
+                    "voice_speed": "fast",
+                },
+            )
+            self.assertEqual(invalid_voice_speed.status_code, 400)
+            self.assertIn("voice_speed", invalid_voice_speed.json()["detail"])
+
+            invalid_json = client.post(
+                "/eb_stream",
+                data="not-json",
+                headers={"Content-Type": "application/json"},
+            )
+            self.assertEqual(invalid_json.status_code, 400)
+            self.assertIn("JSON", invalid_json.json()["detail"])
+
 
 if __name__ == "__main__":
     unittest.main()

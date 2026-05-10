@@ -16,6 +16,7 @@
                 --accent: #c56632;
                 --accent-soft: #f8e5d7;
                 --surface: #fffdfa;
+                --surface-soft: rgba(255, 255, 255, 0.64);
             }
 
             body {
@@ -38,13 +39,355 @@
                 box-shadow: 0 18px 30px rgba(24, 16, 10, 0.18);
             }
 
+            #avatarStage {
+                position: absolute;
+                right: 22px;
+                bottom: 22px;
+                width: min(26vw, 400px);
+                height: min(72vh, 760px);
+                z-index: 4;
+                pointer-events: none;
+            }
+
+            #avatarStage::before {
+                content: "";
+                position: absolute;
+                inset: 6% 10% 4%;
+                border-radius: 50%;
+                background:
+                    radial-gradient(circle at center, rgba(255, 235, 214, 0.62) 0%, rgba(255, 235, 214, 0.2) 34%, transparent 68%),
+                    radial-gradient(circle at 52% 20%, rgba(209, 229, 255, 0.3) 0%, transparent 42%);
+                filter: blur(28px);
+                opacity: 0.95;
+            }
+
+            #avatarStage::before,
+            .avatar-shell,
+            .avatar-shell::after,
+            .avatar-speech-bars,
+            .avatar-speech-bars span {
+                transition: all 180ms ease;
+            }
+
+            .avatar-shell {
+                position: absolute;
+                inset: 0;
+                border-radius: 34px;
+                border: 1px solid rgba(255, 255, 255, 0.38);
+                background:
+                    linear-gradient(180deg, rgba(255, 255, 255, 0.3) 0%, rgba(255, 255, 255, 0.08) 24%, rgba(255, 255, 255, 0.02) 100%),
+                    radial-gradient(circle at 50% 14%, rgba(255, 255, 255, 0.3), transparent 38%);
+                box-shadow:
+                    inset 0 1px 0 rgba(255, 255, 255, 0.46),
+                    0 30px 60px rgba(55, 35, 16, 0.14);
+                backdrop-filter: blur(6px);
+            }
+
+            .avatar-shell::after {
+                content: "";
+                position: absolute;
+                left: 12%;
+                right: 12%;
+                bottom: 3%;
+                height: 16%;
+                border-radius: 50%;
+                background: radial-gradient(circle at center, rgba(79, 54, 29, 0.18) 0%, rgba(79, 54, 29, 0.06) 42%, transparent 72%);
+                filter: blur(20px);
+                opacity: 0.52;
+            }
+
+            #avatarStage[data-state="listening"]::before {
+                opacity: 1;
+                transform: scale(1.02);
+                filter: blur(32px);
+            }
+
+            #avatarStage[data-state="thinking"]::before {
+                opacity: 1;
+                transform: scale(1.025);
+                filter: blur(34px);
+            }
+
+            #avatarStage[data-state="speaking"]::before {
+                opacity: 1;
+                transform: scale(1.045);
+                filter: blur(38px);
+            }
+
+            #avatarStage[data-state="listening"] .avatar-shell {
+                border-color: rgba(74, 146, 206, 0.26);
+                box-shadow:
+                    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+                    0 30px 60px rgba(36, 101, 156, 0.12);
+            }
+
+            #avatarStage[data-state="thinking"] .avatar-shell {
+                border-color: rgba(219, 164, 58, 0.24);
+                box-shadow:
+                    inset 0 1px 0 rgba(255, 255, 255, 0.48),
+                    0 30px 60px rgba(201, 146, 37, 0.12);
+            }
+
+            #avatarStage[data-state="speaking"] .avatar-shell {
+                border-color: rgba(72, 168, 104, 0.28);
+                box-shadow:
+                    inset 0 1px 0 rgba(255, 255, 255, 0.52),
+                    0 34px 68px rgba(40, 116, 68, 0.14);
+            }
+
+            #avatarStage[data-state="speaking"] .avatar-status-card,
+            #avatarStage[data-state="speaking"] .avatar-role-card,
+            #avatarStage[data-state="speaking"] .avatar-runtime-pill {
+                border-color: rgba(72, 168, 104, 0.18);
+                box-shadow: 0 18px 30px rgba(40, 116, 68, 0.12);
+            }
+
+            #avatarStage[data-playback="active"] .avatar-overline::before {
+                background: #48a868;
+                box-shadow: 0 0 0 8px rgba(72, 168, 104, 0.18);
+            }
+
+            .avatar-stage-copy {
+                position: absolute;
+                top: 18px;
+                left: 18px;
+                right: 18px;
+                z-index: 3;
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                justify-content: flex-start;
+                gap: 10px;
+            }
+
+            .avatar-copy-main {
+                display: flex;
+                flex-direction: column;
+                gap: 6px;
+                max-width: 100%;
+            }
+
+            .avatar-overline {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                width: fit-content;
+                padding: 7px 12px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.72);
+                color: #6a4e36;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                box-shadow: 0 10px 18px rgba(64, 43, 19, 0.08);
+            }
+
+            .avatar-overline::before {
+                content: "";
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #48a868;
+                box-shadow: 0 0 0 6px rgba(72, 168, 104, 0.14);
+            }
+
+            .avatar-stage-copy h2 {
+                margin: 0;
+                font-size: clamp(20px, 1.8vw, 28px);
+                line-height: 1.08;
+                letter-spacing: -0.03em;
+                color: #2d1f13;
+                text-shadow: 0 12px 28px rgba(255, 255, 255, 0.5);
+            }
+
+            .avatar-stage-copy p {
+                margin: 0;
+                font-size: 12px;
+                line-height: 1.55;
+                color: rgba(67, 46, 24, 0.78);
+                text-wrap: pretty;
+            }
+
+            .avatar-status-card {
+                min-width: 0;
+                padding: 12px 14px;
+                border-radius: 18px;
+                background: rgba(255, 253, 249, 0.76);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                box-shadow: 0 16px 28px rgba(64, 43, 19, 0.08);
+                backdrop-filter: blur(10px);
+            }
+
+            .avatar-status-card span {
+                display: block;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #8a6f56;
+            }
+
+            .avatar-status-card strong {
+                display: block;
+                margin-top: 6px;
+                font-size: 16px;
+                line-height: 1.2;
+                color: #2d1f13;
+            }
+
+            .avatar-status-card p {
+                margin: 6px 0 0;
+                font-size: 11px;
+                line-height: 1.5;
+                color: #755b45;
+            }
+
+            .avatar-stage-foot {
+                position: absolute;
+                left: 18px;
+                right: 18px;
+                bottom: 18px;
+                z-index: 2;
+                display: flex;
+                flex-direction: column;
+                align-items: stretch;
+                justify-content: flex-end;
+                gap: 10px;
+            }
+
+            .avatar-role-card,
+            .avatar-runtime-pill {
+                padding: 12px 14px;
+                border-radius: 16px;
+                background: rgba(255, 252, 248, 0.76);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                box-shadow: 0 16px 28px rgba(64, 43, 19, 0.08);
+                backdrop-filter: blur(10px);
+            }
+
+            .avatar-role-card {
+                max-width: 100%;
+            }
+
+            .avatar-role-card span,
+            .avatar-runtime-pill span {
+                display: block;
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.06em;
+                text-transform: uppercase;
+                color: #8a6f56;
+            }
+
+            .avatar-role-card strong,
+            .avatar-runtime-pill strong {
+                display: block;
+                margin-top: 6px;
+                font-size: 15px;
+                line-height: 1.25;
+                color: #2d1f13;
+            }
+
+            .avatar-role-card p {
+                margin: 6px 0 0;
+                font-size: 11px;
+                line-height: 1.5;
+                color: #755b45;
+            }
+
+            .avatar-runtime-pill {
+                min-width: 0;
+                text-align: left;
+            }
+
+            .avatar-speech-bars {
+                position: absolute;
+                left: 50%;
+                bottom: 108px;
+                z-index: 2;
+                display: flex;
+                align-items: flex-end;
+                gap: 7px;
+                padding: 10px 14px;
+                border-radius: 999px;
+                background: rgba(255, 252, 248, 0.58);
+                border: 1px solid rgba(111, 80, 50, 0.1);
+                box-shadow: 0 14px 24px rgba(64, 43, 19, 0.08);
+                backdrop-filter: blur(8px);
+                transform: translateX(-50%);
+                opacity: 0.72;
+            }
+
+            .avatar-speech-bars span {
+                width: 7px;
+                height: 16px;
+                border-radius: 999px;
+                background: linear-gradient(180deg, rgba(223, 154, 72, 0.96) 0%, rgba(93, 188, 120, 0.96) 100%);
+                transform-origin: center bottom;
+                transform: scaleY(0.35);
+                opacity: 0.36;
+                animation: avatarSpeechBar 920ms ease-in-out infinite;
+                animation-play-state: paused;
+            }
+
+            .avatar-speech-bars span:nth-child(2) {
+                animation-duration: 760ms;
+            }
+
+            .avatar-speech-bars span:nth-child(3) {
+                animation-duration: 840ms;
+            }
+
+            .avatar-speech-bars span:nth-child(4) {
+                animation-duration: 680ms;
+            }
+
+            .avatar-speech-bars span:nth-child(5) {
+                animation-duration: 980ms;
+            }
+
+            #avatarStage[data-state="speaking"] .avatar-speech-bars {
+                opacity: 1;
+                border-color: rgba(72, 168, 104, 0.18);
+                box-shadow: 0 18px 30px rgba(40, 116, 68, 0.12);
+            }
+
+            #avatarStage[data-state="speaking"] .avatar-speech-bars span {
+                animation-play-state: running;
+                opacity: 0.92;
+                transform: scaleY(0.65);
+            }
+
+            #avatarStage[data-playback="active"] .avatar-speech-bars span {
+                transform: scaleY(1);
+            }
+
+            @keyframes avatarSpeechBar {
+                0%, 100% {
+                    transform: scaleY(0.28);
+                }
+                25% {
+                    transform: scaleY(0.96);
+                }
+                50% {
+                    transform: scaleY(0.46);
+                }
+                75% {
+                    transform: scaleY(1.18);
+                }
+            }
+
             #canvas_video {
                 position: absolute;
-                top: 0;
-                left: 0;
+                inset: 0;
                 width: 100%;
                 height: 100%;
                 object-fit: contain;
+                border: none;
+                box-shadow: none;
+                filter: drop-shadow(0 18px 30px rgba(24, 16, 10, 0.16));
+                z-index: 1;
             }
 
             #canvas_gl {
@@ -64,40 +407,48 @@
             }
 
             #screen2 {
-                width: 100%;
-                height: 100%;
                 position: absolute;
-                top: 0;
-                left: 0;
+                top: 20px;
+                left: 340px;
+                right: 34px;
+                bottom: 20px;
+                width: calc(100vw - 374px);
+                height: calc(100vh - 40px);
+                min-width: 640px;
+                min-height: 560px;
+                display: block;
                 border: none;
-                z-index: 5;
+                z-index: 2;
+                background: transparent;
             }
 
             #startMessage {
                 position: absolute;
-                top: 58%;
+                top: 52%;
                 left: 50%;
                 transform: translate(-50%, -50%);
                 font-size: 24px;
                 font-weight: bold;
                 color: #5a4330;
-                z-index: -2;
+                z-index: 2;
+                text-align: center;
+                text-shadow: 0 10px 30px rgba(255, 255, 255, 0.72);
             }
 
             #controlPanel {
                 position: absolute;
                 top: 18px;
                 left: 18px;
-                z-index: 10;
-                width: min(360px, calc(100vw - 36px));
+                z-index: 8;
+                width: min(308px, calc(100vw - 36px));
                 max-height: calc(100vh - 36px);
-                padding: 16px;
+                padding: 18px;
                 box-sizing: border-box;
-                border-radius: 22px;
+                border-radius: 26px;
                 border: 1px solid var(--panel-border);
                 background: var(--panel-bg);
-                box-shadow: var(--panel-shadow);
-                backdrop-filter: blur(14px);
+                box-shadow: 0 24px 46px rgba(66, 45, 20, 0.18);
+                backdrop-filter: blur(18px);
                 overflow-y: auto;
                 overscroll-behavior: contain;
             }
@@ -117,19 +468,21 @@
                 align-items: center;
                 justify-content: space-between;
                 gap: 12px;
-                margin-bottom: 12px;
+                margin-bottom: 14px;
             }
 
             .panel-title h1 {
                 margin: 0;
-                font-size: 18px;
-                line-height: 1.2;
+                font-size: 20px;
+                line-height: 1.15;
+                letter-spacing: -0.02em;
             }
 
             .panel-title p {
-                margin: 4px 0 0;
+                margin: 6px 0 0;
                 font-size: 12px;
                 color: var(--text-muted);
+                line-height: 1.6;
             }
 
             .status-pill {
@@ -173,7 +526,11 @@
             .control-grid {
                 display: grid;
                 grid-template-columns: repeat(2, minmax(0, 1fr));
-                gap: 10px;
+                gap: 12px;
+                padding: 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.48);
+                border: 1px solid rgba(111, 80, 50, 0.08);
             }
 
             .control-field {
@@ -198,7 +555,7 @@
                 appearance: none;
                 -webkit-appearance: none;
                 border: 1px solid rgba(111, 80, 50, 0.14);
-                border-radius: 14px;
+                border-radius: 16px;
                 padding: 11px 14px;
                 font-size: 14px;
                 color: var(--text-main);
@@ -217,6 +574,7 @@
             .control-field input[type="file"] {
                 padding: 9px 12px;
                 cursor: pointer;
+                min-width: 0;
             }
 
             .control-field input::file-selector-button {
@@ -235,6 +593,109 @@
                 grid-template-columns: repeat(2, minmax(0, 1fr));
                 gap: 10px;
                 margin-top: 12px;
+            }
+
+            .demo-hero-panel {
+                margin-top: 14px;
+                padding: 18px;
+                border-radius: 24px;
+                background: linear-gradient(135deg, rgba(255, 255, 255, 0.9) 0%, rgba(248, 229, 215, 0.56) 100%);
+                border: 1px solid rgba(197, 102, 50, 0.14);
+                box-shadow: 0 18px 32px rgba(92, 67, 39, 0.1);
+            }
+
+            .demo-hero-header {
+                display: flex;
+                align-items: flex-start;
+                justify-content: space-between;
+                gap: 12px;
+            }
+
+            .demo-hero-kicker {
+                display: inline-flex;
+                align-items: center;
+                gap: 8px;
+                padding: 7px 11px;
+                border-radius: 999px;
+                background: rgba(255, 255, 255, 0.74);
+                border: 1px solid rgba(197, 102, 50, 0.16);
+                font-size: 11px;
+                font-weight: 700;
+                letter-spacing: 0.08em;
+                text-transform: uppercase;
+                color: #7b593f;
+                white-space: nowrap;
+            }
+
+            .demo-hero-kicker::before {
+                content: "";
+                width: 8px;
+                height: 8px;
+                border-radius: 50%;
+                background: #c56632;
+                box-shadow: 0 0 0 6px rgba(197, 102, 50, 0.12);
+            }
+
+            .demo-hero-panel strong {
+                display: block;
+                font-size: 16px;
+                line-height: 1.3;
+            }
+
+            .demo-hero-panel p {
+                margin: 8px 0 0;
+                font-size: 12px;
+                line-height: 1.6;
+                color: var(--text-muted);
+            }
+
+            .demo-status-row {
+                display: grid;
+                grid-template-columns: 1fr;
+                gap: 8px;
+                margin-top: 14px;
+            }
+
+            .demo-status-chip {
+                display: inline-flex;
+                align-items: center;
+                padding: 9px 11px;
+                border-radius: 14px;
+                background: rgba(255, 255, 255, 0.74);
+                border: 1px solid rgba(111, 80, 50, 0.1);
+                color: var(--text-main);
+                font-size: 12px;
+                font-weight: 700;
+                box-shadow: 0 10px 18px rgba(92, 67, 39, 0.06);
+            }
+
+            .demo-chip-muted {
+                color: var(--text-muted);
+            }
+
+            .demo-primary-actions {
+                display: grid;
+                grid-template-columns: repeat(2, minmax(0, 1fr));
+                gap: 10px;
+                margin-top: 14px;
+            }
+
+            .demo-primary-actions button {
+                border: none;
+                border-radius: 14px;
+                padding: 12px 14px;
+                font-size: 14px;
+                font-weight: 700;
+                cursor: pointer;
+                color: #fff;
+                background: linear-gradient(135deg, #c56632 0%, #d98c4c 100%);
+                box-shadow: 0 12px 24px rgba(197, 102, 50, 0.22);
+            }
+
+            .demo-primary-actions button.secondary {
+                color: var(--text-main);
+                background: rgba(255, 255, 255, 0.92);
+                box-shadow: 0 10px 20px rgba(92, 67, 39, 0.08);
             }
 
             .button-row button {
@@ -261,9 +722,9 @@
                 justify-content: space-between;
                 gap: 12px;
                 margin-top: 14px;
-                padding: 12px 14px;
-                border-radius: 16px;
-                background: rgba(255, 255, 255, 0.74);
+                padding: 13px 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.76);
                 border: 1px solid rgba(111, 80, 50, 0.12);
             }
 
@@ -336,6 +797,62 @@
                 border-radius: 18px;
                 background: rgba(255, 255, 255, 0.78);
                 border: 1px solid rgba(111, 80, 50, 0.12);
+            }
+
+            .secondary-group {
+                margin-top: 14px;
+                border-radius: 20px;
+                background: rgba(255, 255, 255, 0.62);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                overflow: hidden;
+                box-shadow: 0 10px 18px rgba(92, 67, 39, 0.05);
+            }
+
+            .secondary-group summary {
+                list-style: none;
+                cursor: pointer;
+                display: flex;
+                align-items: center;
+                justify-content: space-between;
+                gap: 12px;
+                padding: 15px 16px;
+                font-size: 14px;
+                font-weight: 700;
+                color: var(--text-main);
+                background: rgba(255, 255, 255, 0.66);
+            }
+
+            .secondary-group summary::-webkit-details-marker {
+                display: none;
+            }
+
+            .secondary-group summary::after {
+                content: "展开";
+                font-size: 12px;
+                font-weight: 700;
+                color: var(--text-muted);
+            }
+
+            .secondary-group[open] summary::after {
+                content: "收起";
+            }
+
+            .secondary-group-hint {
+                margin: 0;
+                padding: 0 16px 12px;
+                font-size: 12px;
+                line-height: 1.6;
+                color: var(--text-muted);
+            }
+
+            .secondary-group-body {
+                padding: 0 14px 14px;
+            }
+
+            .collapsed-card {
+                margin-top: 0;
+                border-radius: 16px;
+                background: rgba(255, 255, 255, 0.82);
             }
 
             .session-panel-header {
@@ -455,6 +972,13 @@
                 background: linear-gradient(135deg, rgba(248, 229, 215, 0.4) 0%, rgba(255, 255, 255, 0.88) 100%);
                 border: 1px solid rgba(197, 102, 50, 0.14);
                 cursor: pointer;
+                transition: transform 160ms ease, border-color 160ms ease, box-shadow 160ms ease;
+            }
+
+            .knowledge-toggle-row:hover {
+                transform: translateY(-1px);
+                border-color: rgba(197, 102, 50, 0.22);
+                box-shadow: 0 14px 24px rgba(92, 67, 39, 0.08);
             }
 
             .knowledge-toggle-copy {
@@ -503,8 +1027,29 @@
                 color: var(--accent);
             }
 
+            .upload-inline-row {
+                display: grid;
+                grid-template-columns: minmax(0, 1fr) auto;
+                gap: 10px;
+                align-items: end;
+            }
+
+            .upload-inline-row button {
+                min-width: 96px;
+                border: none;
+                border-radius: 14px;
+                padding: 11px 14px;
+                font-size: 14px;
+                font-weight: 700;
+                color: #fff;
+                background: linear-gradient(135deg, #c56632 0%, #d98c4c 100%);
+                box-shadow: 0 12px 24px rgba(197, 102, 50, 0.24);
+                cursor: pointer;
+            }
+
             .button-row.compact {
                 margin-top: 10px;
+                grid-template-columns: 1fr;
             }
 
             .knowledge-docs {
@@ -637,7 +1182,7 @@
             .runtime-fact {
                 padding: 10px 12px;
                 border-radius: 12px;
-                background: rgba(255, 255, 255, 0.82);
+                background: rgba(255, 255, 255, 0.9);
                 border: 1px solid rgba(111, 80, 50, 0.1);
             }
 
@@ -717,10 +1262,14 @@
             }
 
             #demoHint {
-                margin-top: 12px;
+                margin-top: 14px;
+                padding: 12px 14px;
+                border-radius: 16px;
+                background: var(--surface-soft);
+                border: 1px solid rgba(111, 80, 50, 0.08);
                 font-size: 12px;
                 color: var(--text-muted);
-                line-height: 1.5;
+                line-height: 1.6;
             }
 
             #loadingSpinner {
@@ -747,6 +1296,59 @@
             }
 
             @media (max-width: 768px) {
+                #avatarStage {
+                    top: auto;
+                    right: 12px;
+                    left: 12px;
+                    bottom: 12px;
+                    width: auto;
+                    height: min(48vh, 420px);
+                }
+
+                .avatar-stage-copy {
+                    top: 20px;
+                    left: 18px;
+                    right: 18px;
+                    flex-direction: column;
+                    gap: 12px;
+                }
+
+                .avatar-copy-main {
+                    max-width: 100%;
+                }
+
+                .avatar-stage-copy h2 {
+                    font-size: 24px;
+                }
+
+                .avatar-status-card {
+                    min-width: 0;
+                    width: 100%;
+                    box-sizing: border-box;
+                }
+
+                .avatar-stage-foot {
+                    left: 18px;
+                    right: 18px;
+                    bottom: 18px;
+                    flex-direction: column;
+                    align-items: stretch;
+                }
+
+                .avatar-speech-bars {
+                    bottom: 132px;
+                    gap: 6px;
+                    padding: 9px 12px;
+                }
+
+                .avatar-role-card,
+                .avatar-runtime-pill {
+                    max-width: 100%;
+                    width: 100%;
+                    box-sizing: border-box;
+                    text-align: left;
+                }
+
                 #controlPanel {
                     width: calc(100vw - 24px);
                     max-height: calc(100vh - 24px);
@@ -755,9 +1357,22 @@
                     padding: 14px;
                 }
 
+                #screen2 {
+                    top: 12px;
+                    left: 12px;
+                    right: 12px;
+                    bottom: min(48vh, 420px);
+                    width: calc(100vw - 24px);
+                    height: calc(100vh - min(48vh, 420px) - 24px);
+                    min-width: 0;
+                    min-height: 0;
+                }
+
                 .control-grid,
                 .button-row,
-                .runtime-facts {
+                .demo-primary-actions,
+                .runtime-facts,
+                .upload-inline-row {
                     grid-template-columns: 1fr;
                 }
 
@@ -776,8 +1391,58 @@
                     flex-direction: column;
                 }
 
+                .demo-hero-header {
+                    flex-direction: column;
+                }
+
                 .status-pill {
                     align-self: flex-start;
+                }
+            }
+
+            @media (max-width: 1320px) {
+                #avatarStage {
+                    right: 16px;
+                    left: auto;
+                    bottom: 16px;
+                    width: min(30vw, 360px);
+                    height: min(66vh, 680px);
+                }
+
+                #screen2 {
+                    top: 18px;
+                    left: 332px;
+                    right: 24px;
+                    bottom: 18px;
+                    width: calc(100vw - 356px);
+                    height: calc(100vh - 36px);
+                    min-width: 560px;
+                    min-height: 520px;
+                }
+
+                #avatarStage::before {
+                    inset: 10% 14% 8%;
+                }
+
+                .avatar-stage-copy {
+                    top: 16px;
+                    left: 16px;
+                    right: 16px;
+                    gap: 8px;
+                }
+
+                .avatar-copy-main {
+                    max-width: 100%;
+                }
+
+                .avatar-stage-copy h2 {
+                    font-size: clamp(18px, 2.1vw, 24px);
+                }
+
+                .avatar-stage-foot {
+                    left: 16px;
+                    right: 16px;
+                    bottom: 16px;
                 }
             }
         </style>
@@ -834,161 +1499,180 @@
                 </label>
             </div>
 
-            <section class="knowledge-panel">
-                <div class="knowledge-header">
+            <section class="demo-hero-panel">
+                <div class="demo-hero-header">
                     <div>
-                        <strong>教材增强</strong>
-                        <span id="knowledgeStatusText">正在同步资料库状态，稍后会显示当前可用资料与讲解能力。</span>
+                        <strong>演示控制台</strong>
+                        <p>建议先切换助教模式，再开始连续追问。演示时优先展示主链路，把资料库、诊断和历史会话放在折叠区备用。</p>
                     </div>
+                    <div class="demo-hero-kicker">Live Demo</div>
                 </div>
-
-                <label class="knowledge-toggle-row" for="useKnowledgeToggle">
-                    <div class="knowledge-toggle-copy">
-                        <strong>基于教材优先回答</strong>
-                        <span id="knowledgeToggleHint">关闭时按普通助教模式回答，开启后优先引用你刚上传的资料。</span>
-                    </div>
-                    <div class="knowledge-toggle-actions">
-                        <span id="knowledgeToggleBadge" class="toggle-badge">未开启</span>
-                        <span class="switch">
-                            <input type="checkbox" id="useKnowledgeToggle">
-                            <span class="slider"></span>
-                        </span>
-                    </div>
-                </label>
-
-                <div class="control-grid">
-                    <div class="control-field">
-                        <label for="knowledgeTagInput">资料标签</label>
-                        <input id="knowledgeTagInput" type="text" placeholder="例如：数学、七年级上册">
-                    </div>
-                    <div class="control-field">
-                        <label for="knowledgeSubjectInput">学科过滤</label>
-                        <select id="knowledgeSubjectInput">
-                            <option value="">不限制</option>
-                            <option value="math">数学</option>
-                            <option value="english">英语</option>
-                            <option value="coding">编程</option>
-                            <option value="general">通用</option>
-                        </select>
-                    </div>
-                    <div class="control-field full">
-                        <label for="knowledgeFileInput">上传教材</label>
-                        <input id="knowledgeFileInput" type="file" accept=".txt,.md,.pdf">
-                    </div>
+                <div class="demo-status-row">
+                    <span class="demo-status-chip" id="demoModeChip">运行模式：检测中</span>
+                    <span class="demo-status-chip demo-chip-muted" id="demoVoiceChip">语音：检测中</span>
+                    <span class="demo-status-chip demo-chip-muted" id="demoKnowledgeChip">教材：检测中</span>
                 </div>
-
-                <div class="button-row compact">
-                    <button id="uploadKnowledgeButton">上传教材</button>
-                    <button id="refreshKnowledgeButton" class="secondary">刷新资料</button>
-                </div>
-
-                <div id="knowledgeDocs" class="knowledge-docs">
-                    <div class="knowledge-empty">当前还没有资料文件。接入讲义后，回答会优先结合资料内容进行讲解。</div>
+                <div class="demo-primary-actions">
+                    <button id="newSessionButton">新建会话</button>
+                    <button id="resetSessionButton" class="secondary">清空上下文</button>
                 </div>
             </section>
 
-            <section class="runtime-panel">
-                <div class="runtime-header">
-                    <strong>系统概览</strong>
-                    <span id="runtimeModeText" class="runtime-mode-badge">检测中</span>
+            <details class="secondary-group" open>
+                <summary>教材增强与资料管理</summary>
+                <p class="secondary-group-hint" id="knowledgeStatusText">正在同步资料库状态，稍后会显示当前可用资料与讲解能力。</p>
+                <div class="secondary-group-body">
+                    <section class="knowledge-panel collapsed-card">
+                        <label class="knowledge-toggle-row" for="useKnowledgeToggle">
+                            <div class="knowledge-toggle-copy">
+                                <strong>基于教材优先回答</strong>
+                                <span id="knowledgeToggleHint">关闭时按普通助教模式回答，开启后优先引用你刚上传的资料。</span>
+                            </div>
+                            <div class="knowledge-toggle-actions">
+                                <span id="knowledgeToggleBadge" class="toggle-badge">未开启</span>
+                                <span class="switch">
+                                    <input type="checkbox" id="useKnowledgeToggle">
+                                    <span class="slider"></span>
+                                </span>
+                            </div>
+                        </label>
+
+                        <div class="control-grid">
+                            <div class="control-field">
+                                <label for="knowledgeTagInput">资料标签</label>
+                                <input id="knowledgeTagInput" type="text" placeholder="例如：数学、七年级上册">
+                            </div>
+                            <div class="control-field">
+                                <label for="knowledgeSubjectInput">学科过滤</label>
+                                <select id="knowledgeSubjectInput">
+                                    <option value="">不限制</option>
+                                    <option value="math">数学</option>
+                                    <option value="english">英语</option>
+                                    <option value="coding">编程</option>
+                                    <option value="general">通用</option>
+                                </select>
+                            </div>
+                            <div class="control-field full">
+                                <label for="knowledgeFileInput">上传教材</label>
+                                <div class="upload-inline-row">
+                                    <input id="knowledgeFileInput" type="file" accept=".txt,.md,.pdf">
+                                    <button id="uploadKnowledgeButton">上传教材</button>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="button-row compact">
+                            <button id="refreshKnowledgeButton" class="secondary">刷新资料</button>
+                        </div>
+
+                        <div id="knowledgeDocs" class="knowledge-docs">
+                            <div class="knowledge-empty">当前还没有资料文件。接入讲义后，回答会优先结合资料内容进行讲解。</div>
+                        </div>
+                    </section>
                 </div>
-                <p id="runtimeSummaryText" class="runtime-summary">正在同步当前可用能力与服务状态。</p>
+            </details>
 
-                <div class="runtime-facts">
-                    <div class="runtime-fact">
-                        <span>模型通道</span>
-                        <strong id="llmSourceText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>返回方式</span>
-                        <strong id="streamingStrategyText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>语音输入</span>
-                        <strong id="asrModeText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>语音播报</span>
-                        <strong id="ttsModeText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>会话保存</span>
-                        <strong id="sessionPersistenceText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>历史会话</span>
-                        <strong id="sessionCountText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>首段响应</span>
-                        <strong id="avgFirstChunkText">检测中</strong>
-                    </div>
-                    <div class="runtime-fact">
-                        <span>整轮耗时</span>
-                        <strong id="avgTurnLatencyText">检测中</strong>
-                    </div>
+            <details class="secondary-group">
+                <summary>系统状态与运行诊断</summary>
+                <p class="secondary-group-hint" id="runtimeSummaryText">正在同步当前可用能力与服务状态。</p>
+                <div class="secondary-group-body">
+                    <section class="runtime-panel collapsed-card">
+                        <div class="runtime-header">
+                            <strong>系统概览</strong>
+                            <span id="runtimeModeText" class="runtime-mode-badge">检测中</span>
+                        </div>
+
+                        <div class="runtime-facts">
+                            <div class="runtime-fact">
+                                <span>模型通道</span>
+                                <strong id="llmSourceText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>返回方式</span>
+                                <strong id="streamingStrategyText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>语音输入</span>
+                                <strong id="asrModeText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>语音播报</span>
+                                <strong id="ttsModeText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>会话保存</span>
+                                <strong id="sessionPersistenceText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>历史会话</span>
+                                <strong id="sessionCountText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>首段响应</span>
+                                <strong id="avgFirstChunkText">检测中</strong>
+                            </div>
+                            <div class="runtime-fact">
+                                <span>整轮耗时</span>
+                                <strong id="avgTurnLatencyText">检测中</strong>
+                            </div>
+                        </div>
+
+                        <details class="runtime-details">
+                            <summary>查看详细信息</summary>
+                            <div class="runtime-diagnostics">
+                                <div class="runtime-meta">
+                                    <span>模型资源目录</span>
+                                    <code id="modelsRootText" class="runtime-path">正在读取运行时状态...</code>
+                                    <span>会话存储路径</span>
+                                    <code id="dbPathText" class="runtime-path">正在读取会话存储路径...</code>
+                                    <span>运行日志路径</span>
+                                    <code id="logPathText" class="runtime-path">正在读取日志路径...</code>
+                                </div>
+
+                                <div class="runtime-block">
+                                    <strong>当前限制</strong>
+                                    <ul id="blockingIssuesList" class="runtime-list empty">
+                                        <li>正在检测语音链路与服务状态...</li>
+                                    </ul>
+                                </div>
+
+                                <div class="runtime-block">
+                                    <strong>建议操作</strong>
+                                    <ul id="recommendedActionsList" class="runtime-list empty">
+                                        <li>检测完成后，这里会给出下一步建议。</li>
+                                    </ul>
+                                </div>
+
+                                <div class="runtime-block">
+                                    <strong>运行提示</strong>
+                                    <ul id="runtimeWarningsList" class="runtime-list empty">
+                                        <li>这里会显示当前可用能力、降级说明和补齐建议。</li>
+                                    </ul>
+                                </div>
+
+                                <div class="runtime-block">
+                                    <strong>最近记录</strong>
+                                    <ul id="runtimeErrorsList" class="runtime-list empty">
+                                        <li>最近还没有新的运行记录。</li>
+                                    </ul>
+                                </div>
+                            </div>
+                        </details>
+                    </section>
                 </div>
+            </details>
 
-                <details class="runtime-details">
-                    <summary>查看详细信息</summary>
-                    <div class="runtime-diagnostics">
-                        <div class="runtime-meta">
-                            <span>模型资源目录</span>
-                            <code id="modelsRootText" class="runtime-path">正在读取运行时状态...</code>
-                            <span>会话存储路径</span>
-                            <code id="dbPathText" class="runtime-path">正在读取会话存储路径...</code>
-                            <span>运行日志路径</span>
-                            <code id="logPathText" class="runtime-path">正在读取日志路径...</code>
+            <details class="secondary-group">
+                <summary>最近会话与恢复</summary>
+                <p class="secondary-group-hint">支持继续未完成的问题链路，也会保留近期问答记录。</p>
+                <div class="secondary-group-body">
+                    <section class="session-panel collapsed-card">
+                        <div id="sessionRecords" class="session-list">
+                            <div class="knowledge-empty">正在准备会话记录。完成后，这里会显示最近的提问历史。</div>
                         </div>
-
-                        <div class="runtime-block">
-                            <strong>当前限制</strong>
-                            <ul id="blockingIssuesList" class="runtime-list empty">
-                                <li>正在检测语音链路与服务状态...</li>
-                            </ul>
-                        </div>
-
-                        <div class="runtime-block">
-                            <strong>建议操作</strong>
-                            <ul id="recommendedActionsList" class="runtime-list empty">
-                                <li>检测完成后，这里会给出下一步建议。</li>
-                            </ul>
-                        </div>
-
-                        <div class="runtime-block">
-                            <strong>运行提示</strong>
-                            <ul id="runtimeWarningsList" class="runtime-list empty">
-                                <li>这里会显示当前可用能力、降级说明和补齐建议。</li>
-                            </ul>
-                        </div>
-
-                        <div class="runtime-block">
-                            <strong>最近记录</strong>
-                            <ul id="runtimeErrorsList" class="runtime-list empty">
-                                <li>最近还没有新的运行记录。</li>
-                            </ul>
-                        </div>
-                    </div>
-                </details>
-            </section>
-
-            <section class="session-panel">
-                <div class="session-panel-header">
-                    <div>
-                        <strong>最近会话</strong>
-                        <span>支持继续未完成的问题链路，也会保留近期问答记录。</span>
-                    </div>
+                    </section>
                 </div>
-
-                <div id="sessionRecords" class="session-list">
-                    <div class="knowledge-empty">正在准备会话记录。完成后，这里会显示最近的提问历史。</div>
-                </div>
-            </section>
-
-            <div class="button-row">
-                <button id="newSessionButton">新建会话</button>
-                <button id="resetSessionButton" class="secondary">清空上下文</button>
-            </div>
+            </details>
 
             <div id="demoHint">
                 建议体验：先讲一道题，再连续追问，最后切换学科或打开教材增强继续讲解。
@@ -996,14 +1680,47 @@
         </aside>
 
         <figure style="overflow:visible;" id="loadingSpinner">
-            <strong>数字人准备中，请稍候...</strong>
+            <strong>正在加载数字人讲解席，请稍候...</strong>
         </figure>
         <canvas id="canvasEl"></canvas>
-        <canvas id="canvas_video"></canvas>
+        <div id="avatarStage">
+            <div class="avatar-shell"></div>
+            <div class="avatar-stage-copy">
+                <div class="avatar-copy-main">
+                    <div class="avatar-overline">Digital Tutor Stage</div>
+                    <h2 id="avatarStageTitle">AI 数字人讲解席</h2>
+                    <p id="avatarStageSubtitle">围绕当前问题进行讲解、追问和演示，右侧角色区会随状态联动，让回答过程更像真实授课。</p>
+                </div>
+                <div class="avatar-status-card">
+                    <span>当前状态</span>
+                    <strong id="avatarStageStatusText">待命中</strong>
+                    <p id="avatarStageStatusHint">准备开始本轮讲解，你可以直接发问或切换到语音提问。</p>
+                </div>
+            </div>
+            <canvas id="canvas_video"></canvas>
+            <div id="startMessage">正在准备数字人形象</div>
+            <div class="avatar-speech-bars" id="avatarSpeechBars" aria-hidden="true">
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+                <span></span>
+            </div>
+            <div class="avatar-stage-foot">
+                <div class="avatar-role-card">
+                    <span>当前角色</span>
+                    <strong id="avatarRoleName">通用助教</strong>
+                    <p id="avatarRoleHint">适合概念解释、课堂引导和多轮连续追问。</p>
+                </div>
+                <div class="avatar-runtime-pill">
+                    <span>运行模式</span>
+                    <strong id="avatarRuntimeMode">检测中</strong>
+                </div>
+            </div>
+        </div>
         <canvas id="canvas_gl" width="128" height="128"></canvas>
         <div id="screen"></div>
-        <iframe id="screen2" src="dialog_RealTime.html" frameborder="0" style="display: none;"></iframe>
-        <div id="startMessage">正在准备数字人形象</div>
+        <iframe id="screen2" src="dialog_RealTime.html" frameborder="0"></iframe>
         <script src="js/pako.min.js"></script>
         <script src="js/mp4box.all.min.js"></script>
         <script src="js/DHLiveMini.js"></script>
