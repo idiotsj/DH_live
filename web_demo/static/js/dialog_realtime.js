@@ -1059,6 +1059,10 @@ function describeRuntimeStatus() {
     if (demoKnowledgeChip) {
         demoKnowledgeChip.textContent = `教材：${getKnowledgeRuntimeSummary()}`;
     }
+    const parentWindow = getParentWindow();
+    if (parentWindow && typeof parentWindow.updateAvatarRoleCopy === "function") {
+        parentWindow.updateAvatarRoleCopy();
+    }
     renderKnowledgeToggleState();
     renderRuntimeChecklist();
 }
@@ -1161,6 +1165,10 @@ function setVoiceMode() {
     voiceInputArea.style.display = "flex";
     voiceInputText.textContent = "点击开始语音提问";
     setAssistantStatus("idle");
+    const parentWindow = getParentWindow();
+    if (parentWindow && typeof parentWindow.updateAvatarRoleCopy === "function") {
+        parentWindow.updateAvatarRoleCopy();
+    }
 }
 
 function setTextMode() {
@@ -1170,6 +1178,10 @@ function setTextMode() {
     sendButton.style.display = "block";
     voiceInputArea.style.display = "none";
     setAssistantStatus("idle");
+    const parentWindow = getParentWindow();
+    if (parentWindow && typeof parentWindow.updateAvatarRoleCopy === "function") {
+        parentWindow.updateAvatarRoleCopy();
+    }
 }
 
 async function ensureVoiceRecorderReady(options = {}) {

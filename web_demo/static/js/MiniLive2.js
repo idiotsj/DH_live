@@ -448,6 +448,7 @@ function isDigitalHumanPlaybackActive() {
 
 function setDigitalHumanState(state) {
     avatarPresentationState = state || 'idle';
+    window.__dhAssistantState = avatarPresentationState;
     if (avatarPresentationState !== 'speaking') {
         avatarSpeechPlaybackActive = false;
         avatarSpeechPlaybackUntil = 0;
@@ -462,6 +463,8 @@ function setDigitalHumanSpeechPlayback(active, durationMs = 0) {
     if (stageEl) {
         stageEl.dataset.playback = avatarSpeechPlaybackActive ? 'active' : 'idle';
     }
+    updateAvatarStatusCopy();
+    updateAvatarRoleCopy();
 }
 
 window.setDigitalHumanState = setDigitalHumanState;
