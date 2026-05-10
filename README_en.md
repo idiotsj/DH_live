@@ -1,7 +1,7 @@
 <div align="center">
-  <img src="preview/web.jpg" width="240" alt="AI Digital Human Tutor Preview" />
+  <img src="preview/web.jpg" width="240" alt="Digital Human Tutor Preview" />
 
-# AI Digital Human Tutor
+# Digital Human Tutor
 
 A single-machine real-time digital human teaching assistant  
 built on top of `DH_live` and adapted for demo and pilot delivery
@@ -51,7 +51,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
 Open:
 
 ```text
-http://localhost:8888/static/MiniLive_RealTime.html
+http://localhost:8888/static/DigitalHumanTutor.html
 ```
 
 ## Frontend Configuration

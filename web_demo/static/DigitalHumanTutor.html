@@ -8,7 +8,7 @@
         <meta http-equiv="Pragma" content="no-cache">
         <meta http-equiv="Expires" content="0">
         <link rel="icon" href="common/favicon.ico" type="image/x-icon">
-        <title>AI 数字人助教</title>
+        <title>Digital Human Tutor</title>
         <style>
             :root {
                 --panel-bg: rgba(255, 248, 240, 0.88);
@@ -1606,15 +1606,15 @@
             <div class="left-rail">
                 <section class="hero-inline-card">
                     <div class="hero-inline-overline">Live Teaching Console</div>
-                    <h2>欢迎使用 AI 数字人助教</h2>
-                    <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现。左侧负责配置与诊断，中间是数字人讲解席，右侧用于连续对话与追问。</p>
+                    <h2>Welcome to Digital Human Tutor</h2>
+                    <p>Built for classroom-style explanation, short-term memory, knowledge-grounded tutoring, and a live digital human presentation flow. The left rail handles configuration and diagnostics, the center stage hosts the avatar, and the right side supports continuous dialogue.</p>
                 </section>
 
                 <aside id="controlPanel">
                     <div class="panel-title">
                         <div>
-                            <h1>AI 数字人助教</h1>
-                            <p>支持课堂式讲解、多轮记忆、教材增强与实时数字人呈现</p>
+                            <h1>Digital Human Tutor</h1>
+                            <p>Classroom-style explanation, short-term memory, knowledge grounding, and live digital human delivery.</p>
                         </div>
                         <div id="assistantStatusPill" class="status-pill status-idle">待命</div>
                     </div>
@@ -1948,9 +1948,9 @@
             <div class="avatar-shell"></div>
             <div class="avatar-stage-copy">
                 <div class="avatar-copy-main">
-                    <div class="avatar-overline">Digital Tutor Stage</div>
-                    <h2 id="avatarStageTitle">AI 数字人讲解席</h2>
-                    <p id="avatarStageSubtitle">围绕当前问题进行讲解、追问和演示，右侧角色区会随状态联动，让回答过程更像真实授课。</p>
+                    <div class="avatar-overline">Digital Human Tutor Stage</div>
+                    <h2 id="avatarStageTitle">Digital Human Tutor Stage</h2>
+                    <p id="avatarStageSubtitle">This stage focuses on explanation, follow-up questions, and live demonstration, while the dialogue panel stays in sync with each tutoring turn.</p>
                 </div>
                 <div class="avatar-status-card">
                     <span>当前状态</span>
@@ -1959,7 +1959,7 @@
                 </div>
             </div>
             <canvas id="canvas_video"></canvas>
-            <div id="startMessage">正在准备数字人形象</div>
+            <div id="startMessage">Preparing the avatar stage</div>
             <div class="avatar-speech-bars" id="avatarSpeechBars" aria-hidden="true">
                 <span></span>
                 <span></span>
@@ -1981,20 +1981,20 @@
                 </div>
             </div>
             <div class="dialog-column">
-                <iframe id="screen2" src="dialog_RealTime.html?v=demo-layout-20260510-1" frameborder="0"></iframe>
+                <iframe id="screen2" src="DigitalHumanTutorDialog.html?v=demo-layout-20260510-1" frameborder="0"></iframe>
             </div>
         </div>
 
         <figure style="overflow:visible;" id="loadingSpinner">
-            <strong>正在加载数字人讲解席，请稍候...</strong>
+            <strong>Loading the Digital Human Tutor stage...</strong>
         </figure>
         <canvas id="canvasEl"></canvas>
         <canvas id="canvas_gl" width="128" height="128"></canvas>
         <div id="screen"></div>
         <script src="js/pako.min.js?v=demo-layout-20260510-1"></script>
         <script src="js/mp4box.all.min.js?v=demo-layout-20260510-1"></script>
-        <script src="js/DHLiveMini.js?v=demo-layout-20260510-1"></script>
-        <script src="js/MiniMateLoader.js?v=demo-layout-20260510-1"></script>
-        <script src="js/MiniLive2.js?v=demo-layout-20260510-1"></script>
+        <script src="js/DigitalHumanTutorRuntime.js?v=demo-layout-20260510-1"></script>
+        <script src="js/DigitalHumanTutorLoader.js?v=demo-layout-20260510-1"></script>
+        <script src="js/DigitalHumanTutorStage.js?v=demo-layout-20260510-1"></script>
     </body>
 </html>

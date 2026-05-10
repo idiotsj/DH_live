@@ -45,18 +45,18 @@
 
 ### 2.2 旧版网页演示层
 
-这是传统的 `MiniLive.html` / `server.py` 路线，目标偏向展示基础数字人效果，不承担复杂产品逻辑。
+这是传统的 `DigitalHumanTutorLegacy.html` / `server.py` 路线，目标偏向展示基础数字人效果，不承担复杂产品逻辑。
 
 相关文件主要是：
 
 - `web_demo/server.py`
-- `web_demo/static/MiniLive.html`
+- `web_demo/static/DigitalHumanTutorLegacy.html`
 
 这一层偏“简易展示页”。
 
 ### 2.3 新增的实时助教 Demo 层
 
-这是后面为了演示 AI 数字人助教连续补出来的一层，已经包含：
+这是后面为了演示 `Digital Human Tutor` 连续补出来的一层，已经包含：
 
 - LLM 接入
 - 会话管理
@@ -68,8 +68,8 @@
 核心文件主要是：
 
 - `web_demo/server_realtime.py`
-- `web_demo/static/MiniLive_RealTime.html`
-- `web_demo/static/dialog_RealTime.html`
+- `web_demo/static/DigitalHumanTutor.html`
+- `web_demo/static/DigitalHumanTutorDialog.html`
 - `web_demo/static/js/dialog_realtime.js`
 - `web_demo/voiceapi/llm.py`
 - `web_demo/voiceapi/speech.py`
@@ -366,7 +366,7 @@ DH_live/
 │   └── storage/
 ├── legacy/
 │   ├── dh_live_engine/            # 原始引擎代码与适配
-│   └── old_demo/                  # 旧 server.py / MiniLive.html
+│   └── old_demo/                  # 旧 server.py / DigitalHumanTutorLegacy.html
 ├── scripts/
 ├── docs/
 ├── tests/

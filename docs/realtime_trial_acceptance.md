@@ -2,7 +2,7 @@
 
 ## 基础验收
 1. 运行安装脚本和检查脚本，无需手改 Python 或前端代码。
-2. 页面能打开 `MiniLive_RealTime.html`。
+2. 页面能打开 `DigitalHumanTutor.html`。
 3. `runtime/status` 能看到：
    - `db_path`
    - `log_path`

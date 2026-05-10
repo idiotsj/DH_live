@@ -60,7 +60,7 @@ Set-ScopedEnvValue -Name "DB_PATH" -IsBound $PSBoundParameters.ContainsKey("DbPa
 Set-ScopedEnvValue -Name "RUNTIME_LOG_DIR" -IsBound $PSBoundParameters.ContainsKey("LogDir") -Value $LogDir -DefaultValue ".\runtime_logs" -ResolveAsPath -BasePath $repoRoot
 
 $pythonCommand = Resolve-RealtimePython -RepoRoot $repoRoot -PythonExe $PythonExe
-$demoUrl = "http://localhost:$Port/static/MiniLive_RealTime.html"
+$demoUrl = "http://localhost:$Port/static/DigitalHumanTutor.html"
 
 Push-Location $repoRoot
 try {

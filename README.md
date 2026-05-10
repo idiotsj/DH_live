@@ -1,9 +1,9 @@
 <div align="center">
-  <img src="preview/web.jpg" width="240" alt="AI 数字人助教预览" />
+  <img src="preview/web.jpg" width="240" alt="Digital Human Tutor Preview" />
 
-# AI 数字人助教
+# Digital Human Tutor
 
-基于 `DH_live` 持续改造的单机实时数字人助教系统  
+基于 `DH_live` 持续改造的单机实时 `Digital Human Tutor` 系统  
 面向 `Windows CPU` 演示、试点和比赛展示
 
 [中文版](README.md) | [English](README_en.md)
@@ -11,7 +11,7 @@
 
 ## 项目简介
 
-这是一个以“**能真实演示、能单机运行、能持续迭代**”为目标的 AI 数字人助教项目。当前版本保留了数字人渲染和 iframe 页面结构，在此基础上补齐了：
+这是一个以“**能真实演示、能单机运行、能持续迭代**”为目标的 `Digital Human Tutor` 项目。当前版本保留了数字人渲染和 iframe 页面结构，在此基础上补齐了：
 
 - `GLM / OpenAI-compatible` 对话接入
 - `mock / provider / fallback` 三种 LLM 运行模式
@@ -74,7 +74,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
 打开：
 
 ```text
-http://localhost:8888/static/MiniLive_RealTime.html
+http://localhost:8888/static/DigitalHumanTutor.html
 ```
 
 ## 前端配置方式

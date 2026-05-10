@@ -6,7 +6,7 @@ import { chromium } from "playwright";
 const currentFile = fileURLToPath(import.meta.url);
 const rootDir = path.resolve(path.dirname(currentFile), "..");
 const outputDir = path.resolve(rootDir, "docs", "assets");
-const targetUrl = process.env.CAPTURE_BASE_URL || "http://localhost:8888/static/MiniLive_RealTime.html";
+const targetUrl = process.env.CAPTURE_BASE_URL || "http://localhost:8888/static/DigitalHumanTutor.html";
 
 async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true });
@@ -17,7 +17,7 @@ async function waitForDialogFrame(page, timeoutMs = 20000) {
   while (Date.now() - start < timeoutMs) {
     const frame = page
       .frames()
-      .find((item) => item.url().includes("dialog_RealTime.html"));
+      .find((item) => item.url().includes("DigitalHumanTutorDialog.html"));
     if (frame) {
       return frame;
     }

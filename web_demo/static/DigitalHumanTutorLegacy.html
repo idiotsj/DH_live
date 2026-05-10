@@ -5,7 +5,7 @@
     <meta http-equiv="Content-Type" content="text/html; charset=utf-8">
     <meta name="viewport" content="width=device-width, height=device-height, user-scalable=0"/>
     <link rel="icon" href="common/favicon.ico" type="image/x-icon">
-    <title>MiniLive</title>
+    <title>Digital Human Tutor Legacy Demo</title>
     <style>
         body {
             display: flex;
@@ -82,7 +82,7 @@
   </head>
   <body>
     <figure style="overflow:visible;" id="loadingSpinner">
-        <strong>MiniMates: loading...</strong>
+        <strong>Digital Human Tutor: loading...</strong>
     </figure>
     <canvas id="canvasEl"></canvas>
     <!-- Visible canvas elements -->
@@ -91,13 +91,13 @@
     <canvas id="canvas_gl" width="128" height="128"></canvas>
 
     <div id="screen"></div>
-    <iframe id="screen2" src="dialog.html" frameborder="0" style="display: none;"></iframe>
+    <iframe id="screen2" src="DigitalHumanTutorSimpleDialog.html" frameborder="0" style="display: none;"></iframe>
     <!-- 添加“请点击开始”的元素 -->
-    <div id="startMessage">加载中</div>
+    <div id="startMessage">Loading</div>
     <script src="js/pako.min.js"></script>
     <script src="js/mp4box.all.min.js"></script>
-    <script src="js/DHLiveMini.js"></script>
-    <script src="js/MiniMateLoader.js"></script>
-    <script src="js/MiniLive2.js"></script>
+    <script src="js/DigitalHumanTutorRuntime.js"></script>
+    <script src="js/DigitalHumanTutorLoader.js"></script>
+    <script src="js/DigitalHumanTutorStage.js"></script>
   </body>
 </html>

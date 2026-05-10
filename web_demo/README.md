@@ -1,13 +1,13 @@
-# 实时数字人助教页面说明
+# Digital Human Tutor Realtime Page Guide
 
-这个目录是当前项目的**主演示入口**。如果你只关心“怎么把实时数字人助教跑起来”，优先看这里。
+这个目录是当前项目的**主演示入口**。如果你只关心“怎么把 `Digital Human Tutor` 跑起来”，优先看这里。
 
 ## 入口文件
 
 - `server_realtime.py`：当前推荐的实时服务入口
 - `server.py`：保留的简易网页服务入口
-- `static/MiniLive_RealTime.html`：当前主演示页面
-- `static/dialog_RealTime.html`：右侧对话区 iframe 页面
+- `static/DigitalHumanTutor.html`：当前主演示页面
+- `static/DigitalHumanTutorDialog.html`：右侧对话区 iframe 页面
 - `voiceapi/`：LLM、语音、运行时、会话、知识库等核心逻辑
 
 ## 当前页面能力
@@ -37,7 +37,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
 然后打开：
 
 ```text
-http://localhost:8888/static/MiniLive_RealTime.html
+http://localhost:8888/static/DigitalHumanTutor.html
 ```
 
 如果你更习惯直接用 Python：

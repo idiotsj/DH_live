@@ -63,7 +63,7 @@ def launch_server():
     # 启动 server.py
     subprocess.Popen(["python", "web_demo/server.py"])
 
-    return "访问 http://localhost:8888/static/MiniLive_new.html"
+    return "访问 http://localhost:8888/static/DigitalHumanTutorClassic.html"
 
 # 定义 Gradio 界面
 def create_interface():
