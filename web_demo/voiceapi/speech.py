@@ -905,13 +905,16 @@ class SpeechService:
         )
 
     def cleanup(self):
-        if self.asr_status["mode"] == "local" and ASREngineManager:
+        if ASREngineManager:
             try:
-                engine = ASREngineManager.get_engine()
-                if engine:
-                    engine.cleanup()
+                ASREngineManager.reset(cleanup_engine=True)
             except Exception:
-                return
+                logger.debug("speech: failed to reset ASR engine manager", exc_info=True)
+        if TTSEngineManager:
+            try:
+                TTSEngineManager.reset(clear_cache=True)
+            except Exception:
+                logger.debug("speech: failed to reset TTS engine manager", exc_info=True)
 
 
 _speech_service = SpeechService()

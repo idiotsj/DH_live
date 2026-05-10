@@ -53,6 +53,8 @@ let sse_data_buffer = "";
 let isPlaying = false;
 let audioQueue = [];
 let audioContext;
+let currentAudioSource = null;
+let audioPlaybackGeneration = 0;
 let runtimeStatus = {
     asrReady: true,
     asrMode: "local",
@@ -1754,12 +1756,20 @@ async function running_audio_recorder() {
     }
 
     await asr_audio_recorder.start(async (pcmData) => {
+        if (!(pcmData instanceof Int16Array) || pcmData.length === 0) {
+            return;
+        }
+
         last_3_voice_samples.push(pcmData);
         if (last_3_voice_samples.length > 3) {
             last_3_voice_samples = last_3_voice_samples.slice(-3);
         }
 
-        const uint8Data = new Uint8Array(pcmData.buffer, 0, 512 * 2);
+        const uint8Data = new Uint8Array(
+            pcmData.buffer,
+            pcmData.byteOffset,
+            pcmData.byteLength
+        );
         const arrayBufferPtr = module._malloc(uint8Data.byteLength);
         module.HEAPU8.set(uint8Data, arrayBufferPtr);
 
@@ -1786,10 +1796,14 @@ async function running_audio_recorder() {
                 isRecording = false;
                 last_voice_time = null;
                 voiceInputText.textContent = "正在整理问题";
-                ws.send("vad");
                 await asr_audio_recorder.stop();
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send("vad");
+                }
             } else {
-                ws.send(pcmData.buffer);
+                if (ws && ws.readyState === WebSocket.OPEN) {
+                    ws.send(pcmData.buffer.slice(pcmData.byteOffset, pcmData.byteOffset + pcmData.byteLength));
+                }
             }
         }
     });
@@ -2019,6 +2033,7 @@ async function finishAssistantTurn() {
     sse_controller = null;
     sse_endpoint = false;
     sse_data_buffer = "";
+    audioPlaybackGeneration += 1;
     setDigitalHumanPlaybackState(false, 0);
     if (isVoiceMode && canUseVoiceMode()) {
         isRecording = false;
@@ -2030,6 +2045,7 @@ async function finishAssistantTurn() {
 }
 
 async function user_abort() {
+    audioPlaybackGeneration += 1;
     if (isVoiceMode) {
         try {
             await asr_audio_recorder.stop();
@@ -2050,9 +2066,24 @@ async function user_abort() {
         sse_controller.abort();
         sse_controller = null;
     }
+    if (currentAudioSource) {
+        try {
+            currentAudioSource.onended = null;
+            currentAudioSource.stop(0);
+        } catch (error) {
+            console.debug("Audio source stop skipped:", error);
+        }
+        try {
+            currentAudioSource.disconnect();
+        } catch (error) {
+            console.debug("Audio source disconnect skipped:", error);
+        }
+        currentAudioSource = null;
+    }
     if (audioContext && audioContext.state !== "closed") {
         await audioContext.close().catch(() => null);
     }
+    audioContext = null;
     const module = getDigitalHumanModule();
     if (module) {
         module._clearAudio();
@@ -2071,7 +2102,15 @@ async function playAudio() {
     }
 
     if (audioQueue.length > 0) {
+        if (!audioContext || audioContext.state === "closed") {
+            initAudioContext();
+        }
+        if (!audioContext) {
+            return;
+        }
+
         const arrayBuffer = audioQueue.shift();
+        const playbackGeneration = audioPlaybackGeneration;
         isPlaying = true;
         setAssistantStatus("speaking");
         const module = getDigitalHumanModule();
@@ -2091,19 +2130,42 @@ async function playAudio() {
         audioContext.decodeAudioData(
             rawBuffer,
             (audioBuffer) => {
+                if (!audioContext || audioContext.state === "closed" || playbackGeneration !== audioPlaybackGeneration) {
+                    isPlaying = false;
+                    setDigitalHumanPlaybackState(false, 0);
+                    return;
+                }
                 const source = audioContext.createBufferSource();
+                currentAudioSource = source;
                 source.buffer = audioBuffer;
                 source.connect(audioContext.destination);
                 setDigitalHumanPlaybackState(true, audioBuffer.duration * 1000);
                 source.start(0);
                 source.onended = async () => {
+                    if (currentAudioSource === source) {
+                        currentAudioSource = null;
+                    }
                     isPlaying = false;
                     setDigitalHumanPlaybackState(false, 0);
+                    if (playbackGeneration !== audioPlaybackGeneration) {
+                        return;
+                    }
                     await playAudio();
                 };
             },
             async (error) => {
                 console.error("Decode audio error", error);
+                if (playbackGeneration !== audioPlaybackGeneration) {
+                    return;
+                }
+                if (currentAudioSource) {
+                    try {
+                        currentAudioSource.disconnect();
+                    } catch (disconnectError) {
+                        console.debug("Audio source cleanup skipped:", disconnectError);
+                    }
+                    currentAudioSource = null;
+                }
                 isPlaying = false;
                 setDigitalHumanPlaybackState(false, 0);
                 await playAudio();

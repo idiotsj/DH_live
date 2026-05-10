@@ -45,6 +45,19 @@ tts_configs = {
 }
 
 
+def _normalize_models_root(models_root: str) -> str:
+    return os.path.abspath(os.path.expanduser(str(models_root or "")))
+
+
+def _build_tts_cache_key(args) -> tuple:
+    return (
+        getattr(args, "tts_model", ""),
+        _normalize_models_root(getattr(args, "models_root", "")),
+        getattr(args, "tts_provider", "cpu"),
+        int(getattr(args, "threads", 1)),
+    )
+
+
 def load_tts_model(name: str, model_root: str, provider: str, num_threads: int = 1, max_num_sentences: int = 20) -> sherpa_onnx.OfflineTtsConfig:
     cfg = tts_configs[name]
     fsts = []
@@ -76,18 +89,18 @@ def load_tts_model(name: str, model_root: str, provider: str, num_threads: int =
 
 
 def get_tts_engine(args) -> Tuple[sherpa_onnx.OfflineTts, int]:
+    cache_key = _build_tts_cache_key(args)
+    cached_entry = _tts_engines.get(cache_key)
+    if cached_entry:
+        return cached_entry
+
     sample_rate = tts_configs[args.tts_model]['sample_rate']
-    cache_engine = _tts_engines.get(args.tts_model)
-    if cache_engine:
-        return cache_engine, sample_rate
-    st = time.time()
     tts_config = load_tts_model(
         args.tts_model, args.models_root, args.tts_provider)
 
     cache_engine = sherpa_onnx.OfflineTts(tts_config)
-    elapsed = time.time() - st
-    logger.info(f"tts: loaded {args.tts_model} in {elapsed:.2f}s")
-    _tts_engines[args.tts_model] = cache_engine
+    logger.info(f"tts: loaded {args.tts_model}")
+    _tts_engines[cache_key] = (cache_engine, sample_rate)
 
     return cache_engine, sample_rate
 
@@ -101,18 +114,33 @@ class TTSEngineManager:
             if not cls._instance:
                 cls._instance = super().__new__(cls)
                 cls._instance.engine = None
+                cls._instance.original_sample_rate = 16000
+                cls._instance.signature = None
             return cls._instance
 
     @classmethod
     def initialize(cls, args):
         instance = cls()
-        if instance.engine is None:  # 安全访问属性
-            instance.engine, instance.original_sample_rate = get_tts_engine(args)
+        signature = _build_tts_cache_key(args)
+        if instance.engine is not None and instance.signature == signature:
+            return
+        cls.reset(clear_cache=False)
+        instance.engine, instance.original_sample_rate = get_tts_engine(args)
+        instance.signature = signature
 
     @classmethod
     def get_engine(cls):
         instance = cls()  # 确保实例存在
         return instance.engine,instance.original_sample_rate  # 安全访问属性
+
+    @classmethod
+    def reset(cls, clear_cache: bool = False):
+        instance = cls()
+        if clear_cache and instance.signature is not None:
+            _tts_engines.pop(instance.signature, None)
+        instance.engine = None
+        instance.original_sample_rate = 16000
+        instance.signature = None
 
 
 async def get_audio(text, voice_speed=1.0, voice_id=0, target_sample_rate = 16000):
