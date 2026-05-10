@@ -59,6 +59,7 @@ class RealtimeApiTests(unittest.TestCase):
                 "KB_PERSIST_DIR": str(base_dir),
                 "DB_PATH": db_path,
                 "RUNTIME_LOG_DIR": log_dir,
+                "USER_CONFIG_PATH": str(Path(base_dir) / "user_settings.json"),
             }
             previous_kb = self.reset_runtime_singletons()
             with patch.dict(os.environ, env, clear=False):
@@ -88,6 +89,46 @@ class RealtimeApiTests(unittest.TestCase):
             health_payload = health.json()
             self.assertIn(health_payload["status"], {"ok", "degraded"})
             self.assertIn("blocking_issues", health_payload)
+
+    def test_user_config_roundtrip_updates_frontend_runtime_config(self):
+        with self.make_client() as client:
+            save_response = client.post(
+                "/user/config",
+                json={
+                    "demo_llm_mode": "provider",
+                    "llm_provider": "zhipu",
+                    "zhipu_api_key": "demo-key",
+                    "zhipu_model": "glm-5",
+                    "zhipu_tts_api_key": "tts-key",
+                    "zhipu_tts_model": "glm-tts",
+                    "public_base_url": "http://127.0.0.1:9999",
+                    "dialog_api_url": "",
+                    "asr_ws_url": "",
+                },
+            )
+            self.assertEqual(save_response.status_code, 200)
+            saved_payload = save_response.json()
+            self.assertEqual(saved_payload["zhipu_model"], "glm-5")
+            self.assertEqual(saved_payload["public_base_url"], "http://127.0.0.1:9999")
+            self.assertTrue(saved_payload["zhipu_api_key_configured"])
+            self.assertTrue(saved_payload["zhipu_tts_api_key_configured"])
+            self.assertEqual(
+                saved_payload["dialog_api_url_effective"],
+                "http://127.0.0.1:9999/eb_stream",
+            )
+
+            config_response = client.get("/user/config")
+            self.assertEqual(config_response.status_code, 200)
+            config_payload = config_response.json()
+            self.assertEqual(config_payload["zhipu_model"], "glm-5")
+            self.assertEqual(Path(config_payload["config_path"]).name, "user_settings.json")
+
+            frontend_response = client.get("/frontend/config")
+            self.assertEqual(frontend_response.status_code, 200)
+            frontend_payload = frontend_response.json()
+            self.assertEqual(frontend_payload["public_base_url"], "http://127.0.0.1:9999")
+            self.assertEqual(frontend_payload["dialog_api_url"], "http://127.0.0.1:9999/eb_stream")
+            self.assertEqual(frontend_payload["asr_ws_url"], "ws://127.0.0.1:9999/asr?samplerate=16000")
 
     def test_session_memory_and_reset_roundtrip(self):
         with self.make_client() as client:

@@ -1,4 +1,29 @@
-let server_url = "http://localhost:8888/eb_stream"
+const DEFAULT_DIALOG_API_URL = `${window.location.origin}/eb_stream`;
+let frontendConfig = {
+    dialogApiUrl: window.DH_DEMO_CONFIG?.dialogApiUrl || DEFAULT_DIALOG_API_URL,
+};
+
+function getDialogApiUrl() {
+    return frontendConfig.dialogApiUrl || DEFAULT_DIALOG_API_URL;
+}
+
+async function fetchFrontendConfig() {
+    try {
+        const response = await fetch(`${window.location.origin}/frontend/config`, {
+            cache: 'no-store'
+        });
+        if (!response.ok) {
+            return;
+        }
+        const payload = await response.json();
+        frontendConfig = {
+            dialogApiUrl: payload.dialog_api_url || frontendConfig.dialogApiUrl || DEFAULT_DIALOG_API_URL,
+        };
+    } catch (error) {
+        console.debug('frontend config fallback', error);
+    }
+}
+
 let audioQueue = []; // 存储待播放的音频数据
 let isPlaying = false; // 标记是否正在播放音频
 let audioContext; // 定义在全局以便在用户交互后创建或恢复
@@ -21,6 +46,7 @@ let mediaRecorder;
 let audioChunks = [];
 
 document.addEventListener('DOMContentLoaded', function() {
+  fetchFrontendConfig();
   if (!window.isSecureContext) {
     alert('本项目使用了 WebCodecs API，该 API 仅在安全上下文（HTTPS 或 localhost）中可用。因此，在部署或测试时，请确保您的网页在 HTTPS 环境下运行，或者使用 localhost 进行本地测试。');
   }
@@ -191,7 +217,7 @@ function sendTextMessage() {
         if (voiceDropdown) {
             characterName = voiceDropdown.value;
         }
-        fetch(server_url, {
+        fetch(getDialogApiUrl(), {
             method: 'post',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({"input_mode": "text", 'prompt': inputValue, 'voice_id': characterName, 'voice_speed': "" }),
@@ -282,7 +308,7 @@ function sendAudioMessage(audioBlob) {
             voice_id: characterName // 可以根据需要调整
         };
 
-        fetch(server_url, {
+        fetch(getDialogApiUrl(), {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json'

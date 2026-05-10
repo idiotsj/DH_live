@@ -126,7 +126,7 @@ powershell -ExecutionPolicy Bypass -File .\scripts\package_realtime_bundle.ps1 -
 - `docs/realtime_trial_runtime.md`：运行检查、模式解释与日志说明
 - `docs/realtime_trial_acceptance.md`：现场验收脚本
 
-`.env.example` 已包含单机试点默认项，例如 `DB_PATH`、`RUNTIME_LOG_DIR`、`MODELS_ROOT` 和 `ZHIPU_*` 配置位，可以直接复制一份作为本机配置模板。
+`.env.example` 已包含单机试点默认项，例如 `DB_PATH`、`RUNTIME_LOG_DIR`、`MODELS_ROOT`、`ZHIPU_*`、`CLOUD_*`，以及前端连接后端所需的 `PUBLIC_BASE_URL / DIALOG_API_URL / ASR_WS_URL`，可以直接复制一份作为本机配置模板。
 
 默认本地语音模型目录结构为：
 ```bash

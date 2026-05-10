@@ -30,6 +30,7 @@ kb_data/
 *.db
 runtime_logs/
 *.log
+user_settings.json
 output.mp4
 tmp_fake_models/
 .playwright-cli/

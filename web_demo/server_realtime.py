@@ -44,6 +44,12 @@ try:
         start_managed_asr_stream,
         synthesize_speech,
     )
+    from .voiceapi.user_config import (
+        apply_saved_user_config_to_environment,
+        build_frontend_runtime_config,
+        build_user_config_payload,
+        save_user_config,
+    )
 except ImportError:
     from voiceapi.knowledge_base import format_knowledge_context, get_kb, summarize_sources
     from voiceapi.llm import (
@@ -75,6 +81,12 @@ except ImportError:
         set_last_tts_error,
         start_managed_asr_stream,
         synthesize_speech,
+    )
+    from voiceapi.user_config import (
+        apply_saved_user_config_to_environment,
+        build_frontend_runtime_config,
+        build_user_config_payload,
+        save_user_config,
     )
 
 
@@ -287,6 +299,12 @@ TTS_SENTENCE_TIMEOUT_SECONDS = read_positive_float_env(
 )
 
 
+def refresh_user_runtime_config(*, force_reload: bool = False) -> dict:
+    config = apply_saved_user_config_to_environment(force_reload=force_reload)
+    initialize_speech(args)
+    return config
+
+
 @dataclass
 class PipelinePayload:
     text: str
@@ -308,9 +326,9 @@ class PipelinePayload:
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    refresh_user_runtime_config(force_reload=True)
     initialize_runtime_state()
     print("语音服务正在初始化，请稍等")
-    initialize_speech(args)
     get_kb()
     runtime = build_runtime_status()
     record_runtime_event(
@@ -332,6 +350,32 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(lifespan=lifespan)
 app.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
+
+
+@app.get("/frontend/config")
+async def get_frontend_config(request: Request):
+    return build_frontend_runtime_config(str(request.base_url))
+
+
+@app.get("/user/config")
+async def get_user_config(request: Request):
+    return build_user_config_payload(str(request.base_url))
+
+
+@app.post("/user/config")
+async def save_demo_user_config(request: Request):
+    try:
+        body = await read_json_object(request, strict=True)
+        save_user_config(body)
+        refresh_user_runtime_config(force_reload=True)
+        record_runtime_event(
+            "user_config.updated",
+            "前端配置面板已保存新的本地配置",
+            config_path=build_user_config_payload().get("config_path", ""),
+        )
+        return build_user_config_payload(str(request.base_url))
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail=str(exc))
 
 
 async def get_audio_or_empty(text, voice_speed=None, voice_id=None):
@@ -376,6 +420,7 @@ def lookup_knowledge_context(prompt: str, filters: dict | None = None):
 
 
 def print_runtime_check(args) -> None:
+    apply_saved_user_config_to_environment(force_reload=True)
     initialize_runtime_state()
     runtime = build_runtime_status(args=args, include_kb=False, use_live_runtime=False)
     record_runtime_event(

@@ -121,10 +121,7 @@ def create_interface():
             """)
         gr.Markdown("""
         - 点击“启动网页”按钮后，会启动 `server.py`，提供一个模拟对话服务。
-        - 在 `static/js/dialog.js` 文件中，找到第 1 行，将 server_url=`http://localhost:8888/eb_stream` 替换为您自己的对话服务网址。例如：
-          ```bash
-          https://your-dialogue-service.com/eb_stream
-          ```
+        - 如需把网页前端连接到其他后端地址，请优先通过环境变量配置 `PUBLIC_BASE_URL` 或 `DIALOG_API_URL`，无需再手改前端 JS 源码。
         - `server.py` 提供了一个模拟对话服务的示例。它接收 JSON 格式的输入，并流式返回 JSON 格式的响应。
         # API 接口说明
 

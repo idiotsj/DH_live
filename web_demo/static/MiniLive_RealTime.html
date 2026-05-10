@@ -947,6 +947,73 @@
                 background: rgba(255, 255, 255, 0.82);
             }
 
+            .config-panel {
+                margin-top: 0;
+                padding: 14px;
+                border-radius: 18px;
+                background: rgba(255, 255, 255, 0.78);
+                border: 1px solid rgba(111, 80, 50, 0.12);
+                display: flex;
+                flex-direction: column;
+                gap: 12px;
+            }
+
+            .config-section {
+                padding: 14px;
+                border-radius: 16px;
+                background: rgba(255, 253, 249, 0.82);
+                border: 1px solid rgba(111, 80, 50, 0.1);
+            }
+
+            .config-section strong {
+                display: block;
+                font-size: 14px;
+                color: var(--text-main);
+            }
+
+            .config-section p {
+                margin: 6px 0 0;
+                font-size: 12px;
+                line-height: 1.6;
+                color: var(--text-muted);
+            }
+
+            .config-note {
+                margin-top: 8px;
+                font-size: 11px;
+                line-height: 1.6;
+                color: var(--text-muted);
+            }
+
+            .config-status {
+                padding: 12px 14px;
+                border-radius: 14px;
+                background: rgba(255, 248, 240, 0.88);
+                border: 1px solid rgba(197, 102, 50, 0.14);
+                color: var(--text-muted);
+                font-size: 12px;
+                line-height: 1.7;
+            }
+
+            .config-status strong {
+                display: block;
+                margin-bottom: 4px;
+                font-size: 13px;
+                color: var(--text-main);
+            }
+
+            .config-status.success {
+                background: rgba(240, 255, 244, 0.92);
+                border-color: rgba(72, 168, 104, 0.18);
+                color: #49624d;
+            }
+
+            .config-status.error {
+                background: rgba(255, 244, 242, 0.92);
+                border-color: rgba(199, 97, 75, 0.18);
+                color: #7f4e43;
+            }
+
             .session-panel-header {
                 display: flex;
                 align-items: flex-start;
@@ -1612,6 +1679,127 @@
                     <button id="resetSessionButton" class="secondary">清空上下文</button>
                 </div>
             </section>
+
+            <details class="secondary-group">
+                <summary>连接与模型配置</summary>
+                <p class="secondary-group-hint" id="userConfigStatusText">这里可以直接修改当前服务的对话模型、云语音和浏览器连接地址。保存后会写入本机配置文件，并优先覆盖当前服务里的同名设置。</p>
+                <div class="secondary-group-body">
+                    <section class="config-panel collapsed-card">
+                        <div class="config-section">
+                            <strong>GLM 对话配置</strong>
+                            <p>常规演示通常只需要填好 GLM API Key、Base URL 和模型名。没有真实 key 时，也可以直接切到演示模式。</p>
+                            <div class="control-grid">
+                                <div class="control-field">
+                                    <label for="configDemoLlmMode">运行模式</label>
+                                    <select id="configDemoLlmMode">
+                                        <option value="auto">自动</option>
+                                        <option value="mock">演示模式</option>
+                                        <option value="provider">仅真实模型</option>
+                                    </select>
+                                </div>
+                                <div class="control-field">
+                                    <label for="configLlmProvider">对话来源</label>
+                                    <select id="configLlmProvider">
+                                        <option value="auto">自动选择</option>
+                                        <option value="zhipu">优先智谱 GLM</option>
+                                        <option value="generic">优先兼容接口</option>
+                                    </select>
+                                </div>
+                                <div class="control-field full">
+                                    <label for="configZhipuApiKey">GLM API Key</label>
+                                    <input id="configZhipuApiKey" type="password" placeholder="例如：sk-xxxx">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configZhipuBaseUrl">GLM Base URL</label>
+                                    <input id="configZhipuBaseUrl" type="text" placeholder="https://open.bigmodel.cn/api/paas/v4/">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configZhipuModel">GLM 模型名</label>
+                                    <input id="configZhipuModel" type="text" placeholder="glm-5">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="config-section">
+                            <strong>兼容对话接口（可选）</strong>
+                            <p>如果你要切到 OpenAI-compatible 服务，可以在这里补齐兼容接口的 key、地址和模型名。</p>
+                            <div class="control-grid">
+                                <div class="control-field full">
+                                    <label for="configLlmApiKey">兼容接口 API Key</label>
+                                    <input id="configLlmApiKey" type="password" placeholder="例如：sk-xxxx">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configLlmBaseUrl">兼容接口 Base URL</label>
+                                    <input id="configLlmBaseUrl" type="text" placeholder="https://your-provider.example/v1">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configLlmModel">兼容接口模型名</label>
+                                    <input id="configLlmModel" type="text" placeholder="gpt-5.3-codex-spark">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="config-section">
+                            <strong>云语音与 GLM-TTS</strong>
+                            <p>本地语音缺失时，这里可以补上云端 ASR/TTS 回退。只用 GLM-TTS 的话，通常填 GLM-TTS Key、Base URL 和模型名即可。</p>
+                            <div class="control-grid">
+                                <div class="control-field">
+                                    <label for="configCloudAsrUrl">云 ASR 地址</label>
+                                    <input id="configCloudAsrUrl" type="text" placeholder="https://your-asr.example/asr">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configCloudTtsUrl">云 TTS 地址</label>
+                                    <input id="configCloudTtsUrl" type="text" placeholder="https://your-tts.example/tts">
+                                </div>
+                                <div class="control-field full">
+                                    <label for="configZhipuTtsApiKey">GLM-TTS API Key</label>
+                                    <input id="configZhipuTtsApiKey" type="password" placeholder="例如：sk-xxxx">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configZhipuTtsBaseUrl">GLM-TTS Base URL</label>
+                                    <input id="configZhipuTtsBaseUrl" type="text" placeholder="https://open.bigmodel.cn/api/paas/v4/">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configZhipuTtsModel">GLM-TTS 模型名</label>
+                                    <input id="configZhipuTtsModel" type="text" placeholder="glm-tts">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="config-section">
+                            <strong>浏览器连接地址（可选）</strong>
+                            <p>默认情况下不用改。只有当前端和后端不在同一地址，或你想强制指定对话/ASR 连接目标时，再填写这一组。</p>
+                            <div class="control-grid">
+                                <div class="control-field">
+                                    <label for="configPublicBaseUrl">公共基础地址</label>
+                                    <input id="configPublicBaseUrl" type="text" placeholder="例如：http://127.0.0.1:8888">
+                                </div>
+                                <div class="control-field">
+                                    <label for="configDialogApiUrl">对话接口地址</label>
+                                    <input id="configDialogApiUrl" type="text" placeholder="例如：http://127.0.0.1:8888/eb_stream">
+                                </div>
+                                <div class="control-field full">
+                                    <label for="configAsrWsUrl">ASR WebSocket 地址</label>
+                                    <input id="configAsrWsUrl" type="text" placeholder="例如：ws://127.0.0.1:8888/asr?samplerate=16000">
+                                </div>
+                            </div>
+                            <div class="config-note">保存后只影响当前项目和当前服务，不会修改系统级环境变量。</div>
+                        </div>
+
+                        <div class="button-row">
+                            <button id="saveUserConfigButton">保存并应用</button>
+                            <button id="reloadUserConfigButton" class="secondary">恢复当前配置</button>
+                        </div>
+
+                        <div id="userConfigApplyResult" class="config-status">
+                            <strong>配置说明</strong>
+                            <span>当前配置会保存在本机项目目录。保存后，运行诊断区会立即刷新，语音链路也会重新按最新配置判断。</span>
+                            <br>
+                            <span>配置文件路径：<code id="userConfigPathText" class="runtime-path">正在读取...</code></span>
+                        </div>
+                    </section>
+                </div>
+            </details>
 
             <details class="secondary-group" open>
                 <summary>教材增强与资料管理</summary>

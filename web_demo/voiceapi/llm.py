@@ -136,11 +136,30 @@ class LLMService:
 
     def resolve_runtime(self) -> dict:
         mode = os.getenv("DEMO_LLM_MODE", "auto").strip().lower() or "auto"
+        preferred_provider = os.getenv("LLM_PROVIDER", "auto").strip().lower() or "auto"
         zhipu_key = os.getenv("ZHIPU_API_KEY", "").strip()
         generic_key = os.getenv("LLM_API_KEY", "").strip()
         runtime_source = "none"
 
-        if zhipu_key:
+        if preferred_provider == "generic" and generic_key:
+            runtime_source = "generic"
+            api_key = generic_key
+            base_url = os.getenv("LLM_BASE_URL", "").strip()
+            model = os.getenv("LLM_MODEL", "").strip() or DEFAULT_GENERIC_MODEL
+            embedding_model = (
+                os.getenv("EMBEDDING_MODEL", "").strip() or DEFAULT_EMBEDDING_MODEL
+            )
+        elif preferred_provider == "zhipu" and zhipu_key:
+            runtime_source = "zhipu"
+            api_key = zhipu_key
+            base_url = os.getenv("ZHIPU_BASE_URL", "").strip() or DEFAULT_ZHIPU_BASE_URL
+            model = os.getenv("ZHIPU_MODEL", "").strip() or DEFAULT_ZHIPU_MODEL
+            embedding_model = (
+                os.getenv("ZHIPU_EMBEDDING_MODEL", "").strip()
+                or os.getenv("EMBEDDING_MODEL", "").strip()
+                or DEFAULT_EMBEDDING_MODEL
+            )
+        elif zhipu_key:
             runtime_source = "zhipu"
             api_key = zhipu_key
             base_url = os.getenv("ZHIPU_BASE_URL", "").strip() or DEFAULT_ZHIPU_BASE_URL

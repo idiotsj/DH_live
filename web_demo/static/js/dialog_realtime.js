@@ -1,5 +1,38 @@
-const server_url = `${window.location.origin}/eb_stream`;
-const websocket_url = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/asr?samplerate=16000`;
+const DEFAULT_DIALOG_API_URL = `${window.location.origin}/eb_stream`;
+const DEFAULT_ASR_WS_URL = `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/asr?samplerate=16000`;
+
+let frontendConfig = {
+    dialogApiUrl: window.DH_DEMO_CONFIG?.dialogApiUrl || DEFAULT_DIALOG_API_URL,
+    asrWsUrl: window.DH_DEMO_CONFIG?.asrWsUrl || DEFAULT_ASR_WS_URL,
+};
+let userConfigState = {};
+
+const USER_CONFIG_FIELD_IDS = {
+    demo_llm_mode: "configDemoLlmMode",
+    llm_provider: "configLlmProvider",
+    zhipu_api_key: "configZhipuApiKey",
+    zhipu_base_url: "configZhipuBaseUrl",
+    zhipu_model: "configZhipuModel",
+    llm_api_key: "configLlmApiKey",
+    llm_base_url: "configLlmBaseUrl",
+    llm_model: "configLlmModel",
+    cloud_asr_url: "configCloudAsrUrl",
+    cloud_tts_url: "configCloudTtsUrl",
+    zhipu_tts_api_key: "configZhipuTtsApiKey",
+    zhipu_tts_base_url: "configZhipuTtsBaseUrl",
+    zhipu_tts_model: "configZhipuTtsModel",
+    public_base_url: "configPublicBaseUrl",
+    dialog_api_url: "configDialogApiUrl",
+    asr_ws_url: "configAsrWsUrl",
+};
+
+function getDialogApiUrl() {
+    return frontendConfig.dialogApiUrl || DEFAULT_DIALOG_API_URL;
+}
+
+function getAsrWebsocketUrl() {
+    return frontendConfig.asrWsUrl || DEFAULT_ASR_WS_URL;
+}
 
 let ws = null;
 let isVoiceMode = true;
@@ -253,6 +286,11 @@ function getParentElement(id) {
     return getParentDocument().getElementById(id);
 }
 
+function getUserConfigFieldElement(key) {
+    const elementId = USER_CONFIG_FIELD_IDS[key];
+    return elementId ? getParentElement(elementId) : null;
+}
+
 function applyLayoutInsets(leftInset, topInset, rightInset = 0) {
     document.documentElement.style.setProperty("--layout-safe-left", `${Math.max(0, Math.round(leftInset))}px`);
     document.documentElement.style.setProperty("--layout-safe-top", `${Math.max(0, Math.round(topInset))}px`);
@@ -445,6 +483,18 @@ function getDemoKnowledgeChipElement() {
     return getParentElement("demoKnowledgeChip");
 }
 
+function getUserConfigStatusElement() {
+    return getParentElement("userConfigStatusText");
+}
+
+function getUserConfigApplyResultElement() {
+    return getParentElement("userConfigApplyResult");
+}
+
+function getUserConfigPathElement() {
+    return getParentElement("userConfigPathText");
+}
+
 function setAssistantStatus(status) {
     const pill = getParentElement("assistantStatusPill");
     const normalizedStatus = status || "idle";
@@ -504,6 +554,94 @@ function renderKnowledgeToggleState() {
             ? "开启后会优先引用已上传资料，并在回答里展示来源。"
             : "关闭时按普通助教模式回答，开启后优先引用你刚上传的资料。";
     }
+}
+
+function applyUserConfigToForm(config) {
+    if (!config || typeof config !== "object") {
+        return;
+    }
+    Object.entries(USER_CONFIG_FIELD_IDS).forEach(([key, elementId]) => {
+        const element = getParentElement(elementId);
+        if (!element) {
+            return;
+        }
+        element.value = String(config[key] || "");
+    });
+}
+
+function collectUserConfigFromForm() {
+    const payload = {};
+    Object.entries(USER_CONFIG_FIELD_IDS).forEach(([key, elementId]) => {
+        const element = getParentElement(elementId);
+        payload[key] = element ? String(element.value || "").trim() : "";
+    });
+    return payload;
+}
+
+function buildUserConfigSummary(config) {
+    const llmSummary = config.demo_llm_mode === "mock"
+        ? "当前固定为演示模式"
+        : config.zhipu_api_key_configured
+            ? `GLM 已配置，模型 ${config.zhipu_model || "未填写"}`
+            : config.llm_api_key_configured
+                ? `兼容对话接口已配置，模型 ${config.llm_model || "未填写"}`
+                : "当前还没有配置真实对话模型";
+    const voiceSummary = config.zhipu_tts_api_key_configured
+        ? `GLM-TTS 已配置，模型 ${config.zhipu_tts_model || "glm-tts"}`
+        : config.cloud_tts_url
+            ? "已配置通用云 TTS 回退"
+            : "当前还没有配置云语音播报";
+    const routeSummary = config.dialog_api_url_effective
+        ? `对话地址：${shortenDisplayText(config.dialog_api_url_effective, 46)}`
+        : "当前使用默认同源对话地址";
+    return `${llmSummary}；${voiceSummary}；${routeSummary}。`;
+}
+
+function updateUserConfigStatusText(config) {
+    const statusElement = getUserConfigStatusElement();
+    const pathElement = getUserConfigPathElement();
+    if (statusElement) {
+        statusElement.textContent = buildUserConfigSummary(config);
+    }
+    if (pathElement) {
+        pathElement.textContent = config.config_path || "未读取到配置文件路径";
+    }
+}
+
+function setUserConfigFeedback(message, level = "info") {
+    const resultElement = getUserConfigApplyResultElement();
+    if (!resultElement) {
+        return;
+    }
+    const currentPathText = getUserConfigPathElement()
+        ? getUserConfigPathElement().textContent || ""
+        : userConfigState.config_path || "";
+    resultElement.className = `config-status${level === "info" ? "" : ` ${level}`}`;
+    resultElement.innerHTML = "";
+
+    const parentDocument = getParentDocument();
+    const title = parentDocument.createElement("strong");
+    title.textContent = level === "success"
+        ? "配置已应用"
+        : level === "error"
+            ? "配置保存失败"
+            : "配置说明";
+    resultElement.appendChild(title);
+
+    const messageLine = parentDocument.createElement("span");
+    messageLine.textContent = message;
+    resultElement.appendChild(messageLine);
+
+    const lineBreak = parentDocument.createElement("br");
+    resultElement.appendChild(lineBreak);
+    const pathLine = parentDocument.createElement("span");
+    pathLine.textContent = "配置文件路径：";
+    const pathCode = parentDocument.createElement("code");
+    pathCode.id = "userConfigPathText";
+    pathCode.className = "runtime-path";
+    pathCode.textContent = currentPathText || "未读取到路径";
+    pathLine.appendChild(pathCode);
+    resultElement.appendChild(pathLine);
 }
 
 function canUseVoiceMode() {
@@ -1387,6 +1525,86 @@ async function fetchRuntimeStatus() {
     }
 }
 
+async function fetchFrontendConfig() {
+    try {
+        const response = await fetch(`${window.location.origin}/frontend/config`, {
+            cache: "no-store",
+        });
+        if (!response.ok) {
+            return;
+        }
+        const payload = await response.json();
+        frontendConfig = {
+            dialogApiUrl: payload.dialog_api_url || frontendConfig.dialogApiUrl || DEFAULT_DIALOG_API_URL,
+            asrWsUrl: payload.asr_ws_url || frontendConfig.asrWsUrl || DEFAULT_ASR_WS_URL,
+        };
+    } catch (error) {
+        console.debug("frontend config fallback", error);
+    }
+}
+
+async function fetchUserConfig(options = {}) {
+    const { silent = false } = options;
+    try {
+        const response = await fetch(`${window.location.origin}/user/config`, {
+            cache: "no-store",
+        });
+        if (!response.ok) {
+            throw new Error(`user config failed: ${response.status}`);
+        }
+        const payload = await response.json();
+        userConfigState = payload;
+        applyUserConfigToForm(payload);
+        updateUserConfigStatusText(payload);
+        if (!silent) {
+            setUserConfigFeedback("已读取当前本机配置，你可以直接修改后保存。", "info");
+        }
+        return payload;
+    } catch (error) {
+        setUserConfigFeedback("当前还没有成功读取配置面板数据，请稍后刷新页面重试。", "error");
+        throw error;
+    }
+}
+
+async function saveCurrentUserConfig() {
+    const saveButton = getParentElement("saveUserConfigButton");
+    const payload = collectUserConfigFromForm();
+
+    if (saveButton) {
+        saveButton.disabled = true;
+        saveButton.textContent = "保存中...";
+    }
+
+    try {
+        const response = await fetch(`${window.location.origin}/user/config`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(payload),
+        });
+        if (!response.ok) {
+            throw new Error(`保存配置失败 ${response.status}`);
+        }
+
+        userConfigState = await response.json();
+        applyUserConfigToForm(userConfigState);
+        updateUserConfigStatusText(userConfigState);
+        await fetchFrontendConfig().catch(() => null);
+        await fetchRuntimeStatus().catch(() => null);
+        if (!canUseVoiceMode()) {
+            setTextMode();
+        } else if (isVoiceMode) {
+            voiceInputText.textContent = "点击开始语音提问";
+        }
+        setUserConfigFeedback("新的配置已经写入本机文件，并重新应用到当前服务。运行状态和后续提问都会优先使用这些设置。", "success");
+        return userConfigState;
+    } finally {
+        if (saveButton) {
+            saveButton.disabled = false;
+            saveButton.textContent = "保存并应用";
+        }
+    }
+}
+
 async function refreshKnowledgeDocs(options = {}) {
     const { silent = false } = options;
     const response = await fetch(`${window.location.origin}/kb/list`);
@@ -1613,7 +1831,7 @@ async function asr_realtime_ws() {
             ws.close();
         }
 
-        ws = new WebSocket(websocket_url);
+        ws = new WebSocket(getAsrWebsocketUrl());
         const connectionPromise = new Promise((resolve, reject) => {
             ws.onopen = () => {
                 voiceRuntime.reason = "";
@@ -1763,7 +1981,7 @@ async function sendTextMessage(inputValue, options = {}) {
     );
 
     try {
-        const response = await fetch(server_url, {
+        const response = await fetch(getDialogApiUrl(), {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify(requestBody),
@@ -1901,6 +2119,8 @@ async function playAudio() {
 async function bindDemoControls() {
     const newSessionButton = getParentElement("newSessionButton");
     const resetSessionButton = getParentElement("resetSessionButton");
+    const saveUserConfigButton = getParentElement("saveUserConfigButton");
+    const reloadUserConfigButton = getParentElement("reloadUserConfigButton");
     const personaDropdown = getParentElement("personaDropdown");
     const teachingModeToggle = getParentElement("teachingModeToggle");
     const useKnowledgeToggle = getParentElement("useKnowledgeToggle");
@@ -1925,6 +2145,28 @@ async function bindDemoControls() {
                 await resetCurrentSession();
             } catch (error) {
                 addMessage("清空记忆失败，请稍后再试。", false, true);
+            }
+        };
+    }
+
+    if (saveUserConfigButton) {
+        saveUserConfigButton.onclick = async () => {
+            try {
+                await user_abort();
+                await saveCurrentUserConfig();
+            } catch (error) {
+                setUserConfigFeedback("保存配置时出错，请检查地址和密钥格式后重试。", "error");
+                addMessage("配置保存失败，请检查填写内容后重试。", false, true);
+            }
+        };
+    }
+
+    if (reloadUserConfigButton) {
+        reloadUserConfigButton.onclick = async () => {
+            try {
+                await fetchUserConfig();
+            } catch (error) {
+                addMessage("重新读取配置失败，请稍后刷新页面重试。", false, true);
             }
         };
     }
@@ -2013,6 +2255,12 @@ document.addEventListener("DOMContentLoaded", async () => {
     }
 
     bindParentLayoutSync();
+    try {
+        await fetchUserConfig({ silent: true });
+    } catch (error) {
+        console.debug("user config fallback", error);
+    }
+    await fetchFrontendConfig();
     await fetchRuntimeStatus();
     await bindDemoControls();
     renderKnowledgeToggleState();

@@ -10,7 +10,9 @@
    - `ZHIPU_MODEL`
    - `DB_PATH`
    - `RUNTIME_LOG_DIR`
+   - 如果前端和后端不是同一地址，补齐 `PUBLIC_BASE_URL`
    - 可选的 `CLOUD_ASR_URL / CLOUD_TTS_URL`
+   - 如果要使用 GLM-TTS，补齐 `ZHIPU_TTS_API_KEY / ZHIPU_TTS_MODEL`
 3. 执行安装脚本：
    - `powershell -ExecutionPolicy Bypass -File .\scripts\install_realtime_runtime.ps1 -EnvFile .\trial.env`
 4. 如需本地语音，把模型解压到：
