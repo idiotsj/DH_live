@@ -4,6 +4,7 @@ import sys
 import time
 import asyncio
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
@@ -25,7 +26,7 @@ from voiceapi.llm import LLMService, create_session, llm_stream, reset_session
 from voiceapi.runtime import build_health_status, build_runtime_status
 from voiceapi.runtime_state import shutdown_runtime_state
 from voiceapi.session_store import SessionRegistry
-from voiceapi.speech import SpeechService
+from voiceapi.speech import CloudASRStream, SpeechService
 from voiceapi.user_config import (
     apply_saved_user_config_to_environment,
     apply_user_config_to_environment,
@@ -370,6 +371,56 @@ class RealtimeRuntimeTests(unittest.TestCase):
 
         self.assertEqual(result, "encoded-audio")
         mocked_tts.assert_called_once()
+
+    def test_cloud_asr_stream_processes_vad_in_background(self):
+        stream = CloudASRStream(
+            endpoint="https://example.com/asr",
+            sample_rate=16000,
+            language="zh",
+        )
+
+        async def scenario():
+            await stream.start()
+            await stream.write(b"\x01\x00" * 32)
+            with patch("voiceapi.speech._post_json", return_value={"text": "测试识别"}):
+                await stream.vad_touched()
+                first = await asyncio.wait_for(stream.read(), timeout=0.2)
+                second = await asyncio.wait_for(stream.read(), timeout=0.2)
+            await stream.close()
+            return first, second
+
+        first, second = asyncio.run(scenario())
+        self.assertEqual(first.text, "测试识别")
+        self.assertTrue(first.finished)
+        self.assertEqual(first.idx, 0)
+        self.assertEqual(second.idx, -1)
+
+    def test_cloud_asr_stream_close_suppresses_late_results(self):
+        stream = CloudASRStream(
+            endpoint="https://example.com/asr",
+            sample_rate=16000,
+            language="zh",
+        )
+
+        async def scenario():
+            gate = threading.Event()
+
+            def delayed_post(*args, **kwargs):
+                gate.wait(timeout=1.0)
+                return {"text": "迟到结果"}
+
+            await stream.start()
+            await stream.write(b"\x01\x00" * 32)
+            with patch("voiceapi.speech._post_json", side_effect=delayed_post):
+                await stream.vad_touched()
+                await asyncio.sleep(0.02)
+                await stream.close()
+                gate.set()
+                result = await asyncio.wait_for(stream.read(), timeout=0.2)
+            return result
+
+        result = asyncio.run(scenario())
+        self.assertIsNone(result)
 
     def test_session_reset_forgets_previous_question(self):
         env = {**self.base_env, "DEMO_LLM_MODE": "mock"}

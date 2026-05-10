@@ -52,6 +52,7 @@ class PCMAudioRecorder {
     this.audioCallback = null;
     this.workletLoaded = false;
     this.pendingStopResolver = null;
+    this.callbackChain = Promise.resolve();
   }
 
   async ensureAudioContext() {
@@ -117,13 +118,22 @@ class PCMAudioRecorder {
 
     this.processorNode.port.onmessage = (event) => {
       if (event.data instanceof Int16Array) {
-        this.audioCallback?.(event.data);
+        const pcmData = new Int16Array(event.data);
+        this.callbackChain = this.callbackChain
+          .catch((error) => {
+            console.debug("Recorder callback chain recovered:", error);
+          })
+          .then(() => this.audioCallback?.(pcmData));
         return;
       }
       if (event.data && event.data.event === "stopped" && this.pendingStopResolver) {
         const resolve = this.pendingStopResolver;
         this.pendingStopResolver = null;
-        resolve();
+        this.callbackChain
+          .catch((error) => {
+            console.debug("Recorder callback chain recovered on stop:", error);
+          })
+          .finally(() => resolve());
       }
     };
 
@@ -168,6 +178,8 @@ class PCMAudioRecorder {
       this.silentGain.disconnect();
       this.silentGain = null;
     }
+
+    this.callbackChain = Promise.resolve();
   }
 
   async destroy() {

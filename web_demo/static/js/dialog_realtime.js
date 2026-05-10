@@ -108,6 +108,7 @@ let voiceRuntime = {
     preparePromise: null,
     reason: "",
 };
+let voiceRoundGeneration = 0;
 const DEFAULT_RUNTIME_STATUS = {
     asrReady: true,
     asrMode: "local",
@@ -509,6 +510,16 @@ function setAssistantStatus(status) {
     }
     pill.textContent = STATUS_TEXT[normalizedStatus] || STATUS_TEXT.idle;
     pill.className = `status-pill status-${normalizedStatus}`;
+}
+
+function pcmChunkToArrayBuffer(pcmData) {
+    if (!(pcmData instanceof Int16Array) || pcmData.length === 0) {
+        return null;
+    }
+    return pcmData.buffer.slice(
+        pcmData.byteOffset,
+        pcmData.byteOffset + pcmData.byteLength
+    );
 }
 
 function setDigitalHumanPlaybackState(active, durationMs = 0) {
@@ -1755,7 +1766,11 @@ async function running_audio_recorder() {
         return;
     }
 
+    const roundGeneration = voiceRoundGeneration;
     await asr_audio_recorder.start(async (pcmData) => {
+        if (roundGeneration !== voiceRoundGeneration) {
+            return;
+        }
         if (!(pcmData instanceof Int16Array) || pcmData.length === 0) {
             return;
         }
@@ -1781,15 +1796,27 @@ async function running_audio_recorder() {
             if (!ws || ws.readyState !== WebSocket.OPEN) {
                 await asr_realtime_ws();
             }
+            if (roundGeneration !== voiceRoundGeneration) {
+                return;
+            }
             if (!isRecording) {
                 isRecording = true;
                 voiceInputText.textContent = "正在聆听";
                 if (last_3_voice_samples.length >= 2) {
-                    ws.send(last_3_voice_samples[0]);
-                    ws.send(last_3_voice_samples[1]);
+                    const firstChunk = pcmChunkToArrayBuffer(last_3_voice_samples[0]);
+                    const secondChunk = pcmChunkToArrayBuffer(last_3_voice_samples[1]);
+                    if (ws && ws.readyState === WebSocket.OPEN && firstChunk) {
+                        ws.send(firstChunk);
+                    }
+                    if (ws && ws.readyState === WebSocket.OPEN && secondChunk) {
+                        ws.send(secondChunk);
+                    }
                 }
             }
-            ws.send(pcmData.buffer);
+            const currentChunk = pcmChunkToArrayBuffer(pcmData);
+            if (ws && ws.readyState === WebSocket.OPEN && currentChunk) {
+                ws.send(currentChunk);
+            }
             last_voice_time = current_time;
         } else if (isRecording) {
             if (last_voice_time && (current_time - last_voice_time) > VAD_SILENCE_DURATION) {
@@ -1801,8 +1828,9 @@ async function running_audio_recorder() {
                     ws.send("vad");
                 }
             } else {
-                if (ws && ws.readyState === WebSocket.OPEN) {
-                    ws.send(pcmData.buffer.slice(pcmData.byteOffset, pcmData.byteOffset + pcmData.byteLength));
+                const currentChunk = pcmChunkToArrayBuffer(pcmData);
+                if (ws && ws.readyState === WebSocket.OPEN && currentChunk) {
+                    ws.send(currentChunk);
                 }
             }
         }
@@ -1811,6 +1839,7 @@ async function running_audio_recorder() {
 
 async function start_new_round(options = {}) {
     const { autoRecord = false } = options;
+    voiceRoundGeneration += 1;
     isRecording = false;
     isNewASR = true;
     asr_input_text = "";
@@ -2045,6 +2074,7 @@ async function finishAssistantTurn() {
 }
 
 async function user_abort() {
+    voiceRoundGeneration += 1;
     audioPlaybackGeneration += 1;
     if (isVoiceMode) {
         try {

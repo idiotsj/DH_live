@@ -589,57 +589,85 @@ class CloudASRStream:
         self.language = language
         self.buffer = bytearray()
         self.outbuf: asyncio.Queue = asyncio.Queue()
+        self.control_queue: asyncio.Queue = asyncio.Queue()
         self.segment_id = 0
         self.is_closed = False
+        self.worker_task: asyncio.Task | None = None
 
     async def write(self, pcm_bytes: bytes):
         if self.is_closed:
             return
         self.buffer.extend(pcm_bytes)
 
+    async def start(self):
+        if self.worker_task is None or self.worker_task.done():
+            self.worker_task = asyncio.create_task(self._run_vad_worker())
+
     async def vad_touched(self):
         if self.is_closed:
             return
-        if not self.buffer:
-            self.outbuf.put_nowait(ASRResult("", True, -1))
-            return
+        self.control_queue.put_nowait("vad")
 
-        pcm_bytes = bytes(self.buffer)
-        self.buffer.clear()
+    async def _run_vad_worker(self):
+        while not self.is_closed:
+            signal = await self.control_queue.get()
+            if signal is None:
+                break
+            if signal != "vad":
+                continue
 
-        try:
-            wav_bytes = _pcm_to_wav(pcm_bytes=pcm_bytes, sample_rate=self.sample_rate)
-            payload = {
-                "audio_base64": base64.b64encode(wav_bytes).decode("utf-8"),
-                "sample_rate": self.sample_rate,
-                "language": self.language,
-            }
-            loop = asyncio.get_running_loop()
-            response = await loop.run_in_executor(
-                None,
-                lambda: _post_json(self.endpoint, payload, timeout=60),
-            )
-            text = str(response.get("text", "")).strip()
-            if text:
-                self.outbuf.put_nowait(ASRResult(text, True, self.segment_id))
-                self.segment_id += 1
-            else:
-                self.outbuf.put_nowait(
-                    ASRResult("云端识别没有返回内容，请先使用文字模式。", True, -1)
+            if not self.buffer:
+                self.outbuf.put_nowait(ASRResult("", True, -1))
+                continue
+
+            pcm_bytes = bytes(self.buffer)
+            self.buffer.clear()
+
+            try:
+                wav_bytes = _pcm_to_wav(pcm_bytes=pcm_bytes, sample_rate=self.sample_rate)
+                payload = {
+                    "audio_base64": base64.b64encode(wav_bytes).decode("utf-8"),
+                    "sample_rate": self.sample_rate,
+                    "language": self.language,
+                }
+                loop = asyncio.get_running_loop()
+                response = await loop.run_in_executor(
+                    None,
+                    lambda: _post_json(self.endpoint, payload, timeout=60),
                 )
-        except (HTTPError, URLError, TimeoutError, ValueError) as exc:
-            self.outbuf.put_nowait(
-                ASRResult(f"云端识别失败，请先使用文字模式。{exc}", True, -1)
-            )
-            return
+                if self.is_closed:
+                    continue
+                text = str(response.get("text", "")).strip()
+                if text:
+                    self.outbuf.put_nowait(ASRResult(text, True, self.segment_id))
+                    self.segment_id += 1
+                else:
+                    self.outbuf.put_nowait(
+                        ASRResult("云端识别没有返回内容，请先使用文字模式。", True, -1)
+                    )
+            except (HTTPError, URLError, TimeoutError, ValueError) as exc:
+                if self.is_closed:
+                    continue
+                self.outbuf.put_nowait(
+                    ASRResult(f"云端识别失败，请先使用文字模式。{exc}", True, -1)
+                )
+                continue
 
-        self.outbuf.put_nowait(ASRResult("", True, -1))
+            if not self.is_closed:
+                self.outbuf.put_nowait(ASRResult("", True, -1))
 
     async def read(self):
         return await self.outbuf.get()
 
     async def close(self):
         self.is_closed = True
+        self.control_queue.put_nowait(None)
+        if self.worker_task and not self.worker_task.done():
+            self.worker_task.cancel()
+            try:
+                await self.worker_task
+            except asyncio.CancelledError:
+                pass
         self.outbuf.put_nowait(None)
 
 
@@ -898,11 +926,13 @@ class SpeechService:
         cloud_url = os.getenv("CLOUD_ASR_URL", "").strip()
         if not cloud_url:
             return None
-        return CloudASRStream(
+        stream = CloudASRStream(
             endpoint=cloud_url,
             sample_rate=samplerate,
             language=getattr(self.args, "asr_lang", "zh"),
         )
+        await stream.start()
+        return stream
 
     def cleanup(self):
         if ASREngineManager:
