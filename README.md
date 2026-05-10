@@ -3,169 +3,169 @@
 
 # Digital Human Tutor
 
-基于 `DH_live` 持续改造的单机实时 `Digital Human Tutor` 系统  
-面向 `Windows CPU` 演示、试点和比赛展示
+A single-machine realtime digital human tutor system  
+built on top of `DH_live` for Windows CPU demo, pilot delivery, and competition showcase use cases
 
-[中文版](README.md) | [English](README_en.md)
+[English](README.md) | [Chinese Notes](README_en.md)
 </div>
 
-## 项目简介
+## Overview
 
-这是一个以“**能真实演示、能单机运行、能持续迭代**”为目标的 `Digital Human Tutor` 项目。当前版本保留了数字人渲染和 iframe 页面结构，在此基础上补齐了：
+Digital Human Tutor is a demo-first, pilot-oriented realtime assistant system that keeps the existing digital human rendering pipeline and iframe-based UI shell, then layers a practical tutoring workflow on top of it.
 
-- `GLM / OpenAI-compatible` 对话接入
-- `mock / provider / fallback` 三种 LLM 运行模式
-- 本地优先、云可回退的 `ASR / TTS`
-- 多轮会话记忆、角色模式、课堂模式
-- 教材上传、基础检索与引用展示
-- 运行检查、健康检查、日志与延迟指标
-- 前端折叠式配置面板，可直接修改模型和接口配置
+The current build includes:
 
-当前项目最适合的使用方式是：
+- `GLM / OpenAI-compatible` chat integration
+- `mock / provider / fallback` LLM runtime modes
+- local-first `ASR / TTS` with cloud fallback
+- session memory, persona switching, and teaching mode
+- knowledge upload, retrieval, and source citation display
+- runtime diagnostics, health checks, logs, and latency metrics
+- a frontend configuration panel for common end-user settings
 
-- 本机 `localhost` 演示
-- Windows 单机试点交付
-- 比赛作品展示
-- 后续作为重构版正式产品的原型基线
+This repository is best suited for:
 
-## 当前效果
+- `localhost` demos
+- Windows CPU pilot delivery
+- competition submissions
+- serving as the prototype baseline before a cleaner rebuild
 
-当前可展示的完整闭环包括：
+## Demo Capabilities
 
-- 文字提问 -> LLM 流式回答 -> TTS 播报 -> 数字人口型联动
-- 语音提问 -> ASR -> LLM -> TTS -> 数字人讲解
-- 会话记忆与清空上下文
-- 助教模式切换：`通用 / 数学 / 英语 / 编程`
-- 教材增强开关、资料上传与引用来源
-- 运行状态解释：本地全链路、云回退、静音播报、文字模式
+The current demo can present a full visible loop:
 
-## 快速开始
+- text question -> streamed LLM response -> TTS playback -> avatar-linked presentation
+- voice question -> ASR -> LLM -> TTS -> digital human tutoring response
+- session memory and context reset
+- persona switching: `default / math / english / coding`
+- teaching mode and knowledge-enhanced response mode
+- explicit runtime-state explanations for local, cloud, silent, and text-only modes
 
-### 1. 安装依赖
+## Quick Start
+
+### 1. Install dependencies
 
 ```bash
 pip install -r requirements.txt
 ```
 
-如果你准备使用教材上传里的 `pdf` 能力，也请确保已经安装相应依赖。
+If you want `pdf` upload support for the knowledge module, make sure the related parser dependencies are available as well.
 
-### 2. 启动前检查
-
-推荐先运行：
+### 2. Run preflight checks
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\check_realtime_runtime.ps1
 ```
 
-它会检查：
+This reports:
 
-- 本地模型目录
-- LLM 配置
-- 云 ASR / TTS 回退
-- 当前可进入的运行模式
-- 阻塞项与建议操作
+- local model directories
+- LLM configuration status
+- cloud ASR / TTS fallback status
+- the effective runtime mode
+- blocking issues and recommended actions
 
-### 3. 启动实时演示
+### 3. Start the realtime demo
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File .\scripts\start_realtime_demo.ps1
 ```
 
-打开：
+Open:
 
 ```text
 http://localhost:8888/static/DigitalHumanTutor.html
 ```
 
-## 前端配置方式
+## Frontend Configuration
 
-当前版本已经支持**在前端左栏直接改配置**，不必手改 JS。
+The left sidebar includes a collapsible configuration section so users do not need to hand-edit frontend JS.
 
-在页面左栏的“连接与模型配置”中，可以直接设置：
+You can configure:
 
 - `GLM API Key / Base URL / Model`
-- 兼容 `OpenAI-compatible` 对话接口
-- `GLM-TTS / 云 ASR / 云 TTS`
-- 浏览器连接地址 `PUBLIC_BASE_URL / DIALOG_API_URL / ASR_WS_URL`
+- a generic `OpenAI-compatible` chat endpoint
+- `GLM-TTS / cloud ASR / cloud TTS`
+- browser-side connection URLs such as `PUBLIC_BASE_URL / DIALOG_API_URL / ASR_WS_URL`
 
-保存后：
+After saving:
 
-- 配置会写入本机 `user_settings.json`
-- 当前服务会优先读取这份配置
-- 不会修改系统级环境变量
-- 运行状态区会立即刷新
+- values are written to local `user_settings.json`
+- the current service prefers that file at runtime
+- system-wide environment variables are not modified
+- the runtime panel refreshes immediately
 
-## 推荐演示路线
+## Recommended Demo Flow
 
-建议录视频或现场演示时按这个顺序：
+For recording or live presentation, this order works well:
 
-1. 打开页面，展示数字人主界面和运行状态
-2. 用数学模式提一个问题
-3. 追问“我刚才问了什么”展示记忆
-4. 切到英语或编程模式展示风格变化
-5. 上传一份教材，打开教材增强再问一次
-6. 如果本地语音不可用，展示页面如何自动解释并回退到文字模式
+1. Open the page and show the avatar stage plus runtime status.
+2. Ask a math question.
+3. Follow with “What did I just ask?” to show memory.
+4. Switch to English or coding persona to show style changes.
+5. Upload a small knowledge file and enable knowledge mode.
+6. If local speech is unavailable, show how the page explains the downgrade and keeps text mode usable.
 
-## 目录说明
+## Repository Structure
 
 ```text
 DH_live/
 ├── app.py
-├── scripts/                    # 安装、检查、启动、打包脚本
-├── docs/                       # 试点安装、运行、验收文档
+├── scripts/                    # install, check, start, and packaging scripts
+├── docs/                       # pilot install, runtime, and acceptance docs
 ├── web_demo/
-│   ├── server.py               # 原始简易网页服务
-│   ├── server_realtime.py      # 当前主实时入口
-│   ├── static/                 # 页面、样式、脚本、数字人资源
+│   ├── server.py               # simplified legacy web service
+│   ├── server_realtime.py      # main realtime entry
+│   ├── static/                 # pages, styles, scripts, avatar assets
 │   ├── voiceapi/               # llm / speech / runtime / session / kb
-│   └── README.md               # 实时页面与运行说明
-├── tests/                      # 接口与运行时回归测试
-├── .env.example                # 单机配置模板
+│   └── README.md               # realtime-page focused guide
+├── tests/                      # runtime and API regression tests
+├── .env.example                # local config template
 └── README.md
 ```
 
-## 运行模式说明
+## Runtime Modes
 
-系统会根据当前依赖与配置自动进入以下模式之一：
+Depending on available local models and cloud fallback settings, the system can enter one of these modes:
 
-- `完整语音`：本地 ASR + 本地 TTS 均可用
-- `语音讲解`：部分链路使用云回退
-- `语音输入`：仅 ASR 可用，回答以文字为主
-- `文本讲解`：仅 TTS 可用，建议文字提问
-- `文本问答`：语音链路不可用时的安全降级模式
+- `Full voice`
+- `Voice tutoring`
+- `Voice input`
+- `Text with TTS`
+- `Text-only`
 
-## 试点交付相关文档
+## Pilot Delivery Docs
 
-`docs/` 目录已整理好单机试点所需材料：
+The `docs/` directory includes the current single-machine pilot materials:
 
 - `docs/realtime_trial_install.md`
 - `docs/realtime_trial_runtime.md`
 - `docs/realtime_trial_acceptance.md`
 - `docs/competition_submission.md`
 
-## 开发与回归
+## Development and Regression
 
-常用检查命令：
+Common validation commands:
 
 ```bash
 python -m pytest tests/test_realtime_runtime.py tests/test_realtime_api.py -q
 python web_demo/server_realtime.py --check
 ```
 
-## 引用与说明
+## Attribution
 
-本仓库是在原始开源项目 `DH_live` 基础上继续改造和工程化推进的版本，仓库内保留了原项目的部分渲染结构、资源组织方式和相关实现思路。
+This repository is an adapted and extended version built on top of the open-source `DH_live` project. It preserves part of the original rendering structure, asset organization, and implementation ideas while adding the tutoring product layer around it.
 
-引用与致谢：
+References and acknowledgements:
 
-- 原项目：[`kleinlee/DH_live`](https://github.com/kleinlee/DH_live)
-- 语音能力依赖：[`k2-fsa/sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx)
-- Web 服务与接口：`FastAPI`
-- OpenAI-compatible SDK：`openai`
+- Original project: [`kleinlee/DH_live`](https://github.com/kleinlee/DH_live)
+- Speech engine support: [`k2-fsa/sherpa-onnx`](https://github.com/k2-fsa/sherpa-onnx)
+- Web backend: `FastAPI`
+- OpenAI-compatible SDK: `openai`
 
-如果你计划继续对外分发、商用或二次发布，请自行核对上述项目及其依赖的许可证、素材授权和使用边界。
+Before redistribution or commercial use, review the licenses and usage terms of upstream projects, models, assets, and third-party dependencies.
 
 ## License
 
-本仓库当前沿用 `MIT License`。  
-第三方组件、模型、素材与上游项目请分别遵守其各自许可证与使用说明。
+This repository currently follows the `MIT License`.  
+Third-party components, models, assets, and upstream materials remain subject to their own licenses and usage restrictions.
